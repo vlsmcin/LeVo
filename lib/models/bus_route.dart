@@ -1,0 +1,54 @@
+import 'package:flutter/material.dart';
+
+enum Occupancy { light, moderate, full, intense }
+
+extension OccupancyDetails on Occupancy {
+  String get label => switch (this) {
+        Occupancy.light => 'Leve',
+        Occupancy.moderate => 'Moderado',
+        Occupancy.full => 'Cheio',
+        Occupancy.intense => 'Intenso',
+      };
+
+  String get description => switch (this) {
+        Occupancy.light => 'Há assentos livres',
+        Occupancy.moderate => 'Em pé, com folga',
+        Occupancy.full => 'Em pé, apertado',
+        Occupancy.intense => 'Superlotado, difícil embarcar',
+      };
+
+  Color get color => switch (this) {
+        Occupancy.light => const Color(0xff059669),
+        Occupancy.moderate => const Color(0xffb45309),
+        Occupancy.full => const Color(0xffc2410c),
+        Occupancy.intense => const Color(0xffdc2626),
+      };
+}
+
+class BusArrival {
+  const BusArrival({
+    required this.minutesFromNow,
+    required this.occupancy,
+    required this.updated,
+  });
+
+  final int minutesFromNow;
+  final Occupancy occupancy;
+  final String updated;
+}
+
+class BusRoute {
+  const BusRoute({
+    required this.name,
+    required this.origin,
+    required this.destination,
+    required this.durationMinutes,
+    required this.arrivals,
+  });
+
+  final String name;
+  final String origin;
+  final String destination;
+  final int durationMinutes;
+  final List<BusArrival> arrivals;
+}
