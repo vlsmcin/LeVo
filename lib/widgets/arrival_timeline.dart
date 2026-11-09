@@ -46,7 +46,7 @@ class _TimelinePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final allTimes = [...arrivalTimes, if (deadline != null) deadline!];
+    final allTimes = [...arrivalTimes, ?deadline];
     final first = allTimes
         .reduce((a, b) => a.isBefore(b) ? a : b)
         .subtract(const Duration(minutes: 8));
@@ -68,12 +68,13 @@ class _TimelinePainter extends CustomPainter {
       final deadlinePaint = Paint()
         ..color = const Color(0xfff58a1f)
         ..strokeWidth = 2;
-      for (var y = 14; y < 82; y += 7)
+      for (var y = 14; y < 82; y += 7) {
         canvas.drawLine(
           Offset(deadlineX, y.toDouble()),
           Offset(deadlineX, y + 3),
           deadlinePaint,
         );
+      }
       _text(
         canvas,
         'limite ${_time(deadline!)}',

@@ -38,8 +38,9 @@ class _HomeScreenState extends State<HomeScreen> {
       _deadline.hour,
       _deadline.minute,
     );
-    if (deadline.isBefore(now))
+    if (deadline.isBefore(now)) {
       deadline = deadline.add(const Duration(days: 1));
+    }
     return deadline;
   }
 
@@ -258,7 +259,7 @@ class _TripForm extends StatelessWidget {
         ),
         const SizedBox(height: 5),
         DropdownButtonFormField<BusRoute>(
-          value: selectedRoute,
+          initialValue: selectedRoute,
           isExpanded: true,
           decoration: const InputDecoration(
             contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
