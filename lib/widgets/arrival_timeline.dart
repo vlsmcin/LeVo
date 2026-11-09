@@ -66,7 +66,7 @@ class _TimelinePainter extends CustomPainter {
     if (deadline != null) {
       final deadlineX = x(deadline!);
       final deadlinePaint = Paint()
-        ..color = const Color(0xff0ea5e9)
+        ..color = const Color(0xfff58a1f)
         ..strokeWidth = 2;
       for (var y = 14; y < 82; y += 7)
         canvas.drawLine(

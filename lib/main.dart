@@ -11,8 +11,9 @@ class DeslotaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xff0f172a);
-    const sky = Color(0xff0ea5e9);
+    const navy = Color(0xff162f52);
+    const orange = Color(0xfff58a1f);
+    const cream = Color(0xfff5ecdf);
 
     return MaterialApp(
       title: 'Deslota',
@@ -20,29 +21,29 @@ class DeslotaApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: sky,
+          seedColor: orange,
           brightness: Brightness.light,
-          surface: const Color(0xfff8fafc),
+          surface: Colors.white,
         ),
-        scaffoldBackgroundColor: const Color(0xffeef2f7),
+        scaffoldBackgroundColor: cream,
         appBarTheme: const AppBarTheme(
           backgroundColor: navy,
           foregroundColor: Colors.white,
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
-          fillColor: const Color(0xffeef2f7),
+          fillColor: cream,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
             borderSide: BorderSide.none,
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: Color(0xffdde4ee)),
+            borderSide: const BorderSide(color: Color(0xffeadfce)),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: sky, width: 2),
+            borderSide: const BorderSide(color: orange, width: 2),
           ),
         ),
       ),
