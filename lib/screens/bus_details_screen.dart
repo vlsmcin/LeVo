@@ -39,13 +39,8 @@ class _BusDetailsScreenState extends State<BusDetailsScreen> {
     super.dispose();
   }
 
-  Occupancy _occupancyFor(int passengers) {
-    final ratio = passengers / arrival.capacity;
-    if (ratio > 1) return Occupancy.intense;
-    if (ratio > .75) return Occupancy.full;
-    if (ratio > .5) return Occupancy.moderate;
-    return Occupancy.light;
-  }
+  Occupancy _occupancyFor(int passengers) =>
+      occupancyFromCount(passengers, arrival.capacity);
 
   void _submitReport() {
     final passengers = int.tryParse(_passengersController.text.trim());
