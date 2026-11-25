@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'screens/home_screen.dart';
+import 'screens/map_home_screen.dart';
 
 void main() {
   runApp(const DeslotaApp());
@@ -47,7 +47,7 @@ class DeslotaApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const HomeScreen(),
+      home: const MapHomeScreen(),
     );
   }
 }
