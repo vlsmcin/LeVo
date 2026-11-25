@@ -49,9 +49,9 @@ class MockBusRepository {
       ],
     ),
     BusRoute(
-      name: 'Linha 207',
+      name: 'Linha 202',
       origin: 'Barro',
-      destination: 'Macaxeira',
+      destination: 'Macaxeira (Várzea)',
       durationMinutes: 45,
       arrivals: [
         BusArrival(
@@ -93,8 +93,8 @@ class MockBusRepository {
       ],
     ),
     BusRoute(
-      name: 'Linha 207',
-      origin: 'Barro Macaxeira',
+      name: 'Linha 522',
+      origin: 'Dois Irmãos',
       destination: 'Centro',
       durationMinutes: 30,
       arrivals: [
@@ -137,9 +137,9 @@ class MockBusRepository {
       ],
     ),
     BusRoute(
-      name: 'Linha 207',
-      origin: 'Barro Macaxeira',
-      destination: 'Barro Macaxeira',
+      name: 'Linha 060',
+      origin: 'TI Tancredo Neves',
+      destination: 'TI Macaxeira',
       durationMinutes: 26,
       arrivals: [
         BusArrival(
@@ -181,9 +181,9 @@ class MockBusRepository {
       ],
     ),
     BusRoute(
-      name: 'Linha 207',
-      origin: 'Barro',
-      destination: 'Macaxeira',
+      name: 'Linha 2450',
+      origin: 'TI Camaragibe',
+      destination: 'Conde da Boa Vista',
       durationMinutes: 52,
       arrivals: [
         BusArrival(
@@ -225,9 +225,9 @@ class MockBusRepository {
       ],
     ),
     BusRoute(
-      name: 'Linha 207',
-      origin: 'Barro',
-      destination: 'Macaxeira',
+      name: 'Linha 1982',
+      origin: 'Conjunto Beira Mar',
+      destination: 'Derby',
       durationMinutes: 41,
       arrivals: [
         BusArrival(
