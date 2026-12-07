@@ -2,6 +2,15 @@ import 'package:flutter/material.dart';
 
 enum Occupancy { light, moderate, full, intense }
 
+Occupancy occupancyFromCount(int passengers, int capacity) {
+  if (capacity <= 0) return Occupancy.light;
+  final ratio = passengers / capacity;
+  if (ratio > 1) return Occupancy.intense;
+  if (ratio > .75) return Occupancy.full;
+  if (ratio > .5) return Occupancy.moderate;
+  return Occupancy.light;
+}
+
 extension OccupancyDetails on Occupancy {
   String get label => switch (this) {
     Occupancy.light => 'Leve',
@@ -59,4 +68,11 @@ class BusRoute {
   final String destination;
   final int durationMinutes;
   final List<BusArrival> arrivals;
+
+  String get code {
+    final match = RegExp(r'\d+').firstMatch(name);
+    return match?.group(0) ?? name;
+  }
+
+  String get routeSummary => '$origin → $destination';
 }

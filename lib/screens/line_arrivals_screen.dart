@@ -2,18 +2,25 @@ import 'package:flutter/material.dart';
 
 import '../data/mock_bus_repository.dart';
 import '../models/bus_route.dart';
-import 'bus_details_screen.dart';
 import '../widgets/arrival_timeline.dart';
 import '../widgets/bus_card.dart';
+import 'bus_details_screen.dart';
 
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+class LineArrivalsScreen extends StatefulWidget {
+  const LineArrivalsScreen({
+    super.key,
+    this.initialRoute,
+    this.stopName,
+  });
+
+  final BusRoute? initialRoute;
+  final String? stopName;
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<LineArrivalsScreen> createState() => _LineArrivalsScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _LineArrivalsScreenState extends State<LineArrivalsScreen> {
   final _repository = const MockBusRepository();
   late BusRoute _route;
   late TimeOfDay _deadline;
@@ -23,10 +30,22 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _route = _repository.routes.first;
+    _route = _resolveInitialRoute(widget.initialRoute);
     _deadline = TimeOfDay.fromDateTime(
       DateTime.now().add(const Duration(minutes: 60)),
     );
+  }
+
+  BusRoute _resolveInitialRoute(BusRoute? candidate) {
+    if (candidate == null) return _repository.routes.first;
+    for (final route in _repository.routes) {
+      if (route.name == candidate.name &&
+          route.origin == candidate.origin &&
+          route.destination == candidate.destination) {
+        return route;
+      }
+    }
+    return _repository.routes.first;
   }
 
   DateTime get _deadlineDate {
@@ -99,7 +118,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 0,
+        title: Text(widget.stopName ?? _route.name),
         backgroundColor: const Color(0xff162f52),
       ),
       body: SafeArea(
@@ -165,8 +184,9 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(
               'Linhas, horários e lotações deste protótipo são fictícios.',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: const Color(0xff5b6b80)),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: const Color(0xff5b6b80),
+              ),
             ),
           ],
         ),
@@ -407,23 +427,25 @@ class _SectionCard extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surface,
-      border: Border.all(color: const Color(0xffdde4ee)),
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surface,
+    shape: RoundedRectangleBorder(
+      side: const BorderSide(color: Color(0xffdde4ee)),
       borderRadius: BorderRadius.circular(14),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 10),
-        child,
-      ],
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 10),
+          child,
+        ],
+      ),
     ),
   );
 }
