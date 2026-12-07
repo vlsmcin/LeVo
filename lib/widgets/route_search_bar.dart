@@ -213,7 +213,7 @@ class _ActiveRoutePill extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
-            color: const Color(0xfff58a1f),
+            color: route.color,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
@@ -304,7 +304,7 @@ class _RouteSuggestionTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 5),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: const Color(0xff162f52),
+              color: route.color,
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
