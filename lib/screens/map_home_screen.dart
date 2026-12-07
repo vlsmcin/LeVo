@@ -5,8 +5,12 @@ import 'package:latlong2/latlong.dart';
 import '../data/bus_stop_repository.dart';
 import '../models/bus_route.dart';
 import '../models/bus_stop.dart';
+import '../models/simulated_bus.dart';
+import '../services/bus_simulation_controller.dart';
 import '../services/location_service.dart';
+import '../widgets/open_free_map_layer.dart';
 import '../widgets/route_search_bar.dart';
+import '../widgets/simulated_bus_marker.dart';
 import '../widgets/stop_details_sheet.dart';
 import 'bus_details_screen.dart';
 import 'line_arrivals_screen.dart';
@@ -16,12 +20,16 @@ class MapHomeScreen extends StatefulWidget {
     super.key,
     this.repository,
     this.locationService,
+    this.simulationController,
     this.enableNetworkTiles = true,
+    this.enableLiveSimulation = true,
   });
 
   final BusStopRepository? repository;
   final LocationService? locationService;
+  final BusSimulationController? simulationController;
   final bool enableNetworkTiles;
+  final bool enableLiveSimulation;
 
   @override
   State<MapHomeScreen> createState() => _MapHomeScreenState();
@@ -30,20 +38,21 @@ class MapHomeScreen extends StatefulWidget {
 class _MapHomeScreenState extends State<MapHomeScreen> {
   late final BusStopRepository _repository;
   late final LocationService _locationService;
+  late final BusSimulationController _simulationController;
+  late final bool _ownsSimulationController;
   final MapController _mapController = MapController();
+  final LayerHitNotifier<String> _polylineHitNotifier = ValueNotifier(null);
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
 
   LatLng _mapCenter = LocationService.recifeCenter;
   LatLng? _userLocation;
-  LatLng? _lastFetchedCenter;
   List<BusStop> _stops = const [];
   BusStop? _selectedStop;
   BusRoute? _activeRouteFilter;
   String _searchQuery = '';
   bool _isSearchOpen = false;
   bool _isLoadingStops = true;
-  bool _showSearchAreaButton = false;
   int _refreshSeed = 0;
   DateTime _updatedAt = DateTime.now();
 
@@ -52,12 +61,23 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     super.initState();
     _repository = widget.repository ?? BusStopRepository();
     _locationService = widget.locationService ?? const LocationService();
+    _ownsSimulationController = widget.simulationController == null;
+    _simulationController =
+        widget.simulationController ??
+        BusSimulationController(routes: _repository.routes);
+    if (widget.enableLiveSimulation) {
+      _simulationController.start();
+    }
     _searchFocusNode.addListener(_handleSearchFocus);
     _initializeLocationAndStops();
   }
 
   @override
   void dispose() {
+    if (_ownsSimulationController) {
+      _simulationController.dispose();
+    }
+    _polylineHitNotifier.dispose();
     _searchFocusNode.removeListener(_handleSearchFocus);
     _searchFocusNode.dispose();
     _searchController.dispose();
@@ -80,25 +100,21 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
       _mapCenter = location.position;
       _userLocation = location.isUserLocation ? location.position : null;
     });
-    _moveCamera(location.position, zoom: 15.5);
-    await _loadStops(location.position);
+    _moveCamera(location.position, zoom: 14.5);
+    await _loadStops();
   }
 
-  Future<void> _loadStops(LatLng center, {bool incrementSeed = false}) async {
+  Future<void> _loadStops({bool incrementSeed = false}) async {
     if (!mounted) return;
     setState(() {
       _isLoadingStops = true;
-      _showSearchAreaButton = false;
       if (incrementSeed) {
         _refreshSeed++;
         _updatedAt = DateTime.now();
       }
     });
 
-    final result = await _repository.fetchStopsNear(
-      center,
-      refreshSeed: _refreshSeed,
-    );
+    final result = await _repository.fetchLineStops(refreshSeed: _refreshSeed);
     if (!mounted) return;
 
     BusStop? refreshedSelected;
@@ -113,7 +129,6 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
 
     setState(() {
       _stops = result.stops;
-      _lastFetchedCenter = center;
       _selectedStop = refreshedSelected;
       _isLoadingStops = false;
     });
@@ -132,15 +147,6 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
 
   void _onMapPositionChanged(MapCamera camera, bool hasGesture) {
     _mapCenter = camera.center;
-    if (!hasGesture || _lastFetchedCenter == null) return;
-    final movedMeters = _locationService.distanceMeters(
-      _lastFetchedCenter!,
-      camera.center,
-    );
-    final shouldShow = movedMeters > 650;
-    if (shouldShow != _showSearchAreaButton) {
-      setState(() => _showSearchAreaButton = shouldShow);
-    }
   }
 
   void _selectStop(BusStop stop, {bool moveCamera = true}) {
@@ -200,9 +206,136 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
           route: busArrival.route,
           arrival: busArrival.arrival,
           arrivalTime: arrivalTime,
+          onPassengersReported: (passengers) => _simulationController
+              .reportPassengersByNumber(busArrival.arrival.busNumber, passengers),
         ),
       ),
     );
+  }
+
+  void _onPolylineTapped() {
+    final hitResult = _polylineHitNotifier.value;
+    if (hitResult == null || hitResult.hitValues.isEmpty) return;
+    final routeCode = hitResult.hitValues.first;
+    for (final route in _repository.routes) {
+      if (route.code == routeCode) {
+        _dismissSearch();
+        setState(() {
+          _activeRouteFilter = route;
+          _searchQuery = '';
+          _searchController.clear();
+        });
+        return;
+      }
+    }
+  }
+
+  void _onBusTapped(SimulatedBus bus) {
+    _dismissSearch();
+    setState(() {
+      _selectedStop = null;
+      _activeRouteFilter = bus.route;
+      _searchQuery = '';
+      _searchController.clear();
+    });
+
+    final arrivalTime = DateTime.now().add(
+      Duration(minutes: bus.route.durationMinutes),
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BusDetailsScreen(
+          route: bus.route,
+          arrival: bus.toBusArrival(),
+          arrivalTime: arrivalTime,
+          onPassengersReported: (passengers) =>
+              _simulationController.reportPassengers(bus.id, passengers),
+        ),
+      ),
+    );
+  }
+
+  List<Polyline<String>> _buildRoutePolylines() {
+    final activeCode = _activeRouteFilter?.code;
+    final routesWithPath = _repository.routes
+        .where((route) => route.hasPath)
+        .toList();
+
+    // Paint unselected routes first so the active route renders cleanly on top.
+    routesWithPath.sort((a, b) {
+      final aActive = a.code == activeCode ? 1 : 0;
+      final bActive = b.code == activeCode ? 1 : 0;
+      return aActive.compareTo(bActive);
+    });
+
+    return [
+      for (final route in routesWithPath)
+        _polylineForRoute(route, activeCode: activeCode),
+    ];
+  }
+
+  Polyline<String> _polylineForRoute(BusRoute route, {String? activeCode}) {
+    final hasFilter = activeCode != null;
+    final isActive = route.code == activeCode;
+
+    if (!hasFilter) {
+      return Polyline<String>(
+        points: route.path,
+        color: route.color.withValues(alpha: 0.85),
+        strokeWidth: 4.2,
+        borderStrokeWidth: 1.5,
+        borderColor: Colors.white.withValues(alpha: 0.9),
+        hitValue: route.code,
+      );
+    }
+
+    if (isActive) {
+      return Polyline<String>(
+        points: route.path,
+        color: route.color,
+        strokeWidth: 6.0,
+        borderStrokeWidth: 2.5,
+        borderColor: Colors.white,
+        hitValue: route.code,
+      );
+    }
+
+    return Polyline<String>(
+      points: route.path,
+      color: route.color.withValues(alpha: 0.22),
+      strokeWidth: 3.0,
+      borderStrokeWidth: 0,
+      hitValue: route.code,
+    );
+  }
+
+  List<Marker> _buildBusMarkers(List<SimulatedBus> buses) {
+    final activeCode = _activeRouteFilter?.code;
+    final hasFilter = activeCode != null;
+
+    // Render highlighted buses on top of dimmed ones.
+    final ordered = List<SimulatedBus>.of(buses)
+      ..sort((a, b) {
+        final aActive = a.route.code == activeCode ? 1 : 0;
+        final bActive = b.route.code == activeCode ? 1 : 0;
+        return aActive.compareTo(bActive);
+      });
+
+    return [
+      for (final bus in ordered)
+        Marker(
+          point: bus.position,
+          width: 108,
+          height: 34,
+          child: SimulatedBusMarker(
+            key: ValueKey('bus_marker_${bus.id}'),
+            bus: bus,
+            isHighlighted: hasFilter && bus.route.code == activeCode,
+            isDimmed: hasFilter && bus.route.code != activeCode,
+            onTap: () => _onBusTapped(bus),
+          ),
+        ),
+    ];
   }
 
   Future<void> _recenterOnUser() async {
@@ -213,8 +346,16 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
       _userLocation = location.isUserLocation ? location.position : null;
       _mapCenter = location.position;
     });
-    _moveCamera(location.position, zoom: 15.5);
-    await _loadStops(location.position);
+    _moveCamera(location.position, zoom: 14.5);
+    await _loadStops();
+  }
+
+  Color _accentColorForStop(BusStop stop) {
+    final routeCodes = stop.nextBuses.map((b) => b.route.code).toSet();
+    if (routeCodes.length == 1) {
+      return stop.nextBuses.first.route.color;
+    }
+    return const Color(0xff162f52);
   }
 
   String _distanceLabelForStop(BusStop stop) {
@@ -246,9 +387,10 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
               mapController: _mapController,
               options: MapOptions(
                 initialCenter: _mapCenter,
-                initialZoom: 15.5,
-                minZoom: 12,
+                initialZoom: 14.5,
+                minZoom: 11,
                 maxZoom: 19,
+                backgroundColor: const Color(0xfff1f3f5),
                 onTap: (_, _) {
                   _dismissSearch();
                   if (_selectedStop != null) {
@@ -258,14 +400,15 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                 onPositionChanged: _onMapPositionChanged,
               ),
               children: [
-                if (widget.enableNetworkTiles)
-                  TileLayer(
-                    urlTemplate:
-                        'https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-                    maxNativeZoom: 18,
-                    retinaMode: RetinaMode.isHighDensity(context),
-                    userAgentPackageName: 'com.example.deslota',
+                if (widget.enableNetworkTiles) const OpenFreeMapLayer(),
+                GestureDetector(
+                  onTap: _onPolylineTapped,
+                  child: PolylineLayer<String>(
+                    hitNotifier: _polylineHitNotifier,
+                    minimumHitbox: 14,
+                    polylines: _buildRoutePolylines(),
                   ),
+                ),
                 MarkerLayer(
                   markers: [
                     if (_userLocation != null)
@@ -278,15 +421,23 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                     for (final stop in visibleStops)
                       Marker(
                         point: stop.location,
-                        width: _selectedStop?.id == stop.id ? 46 : 36,
-                        height: _selectedStop?.id == stop.id ? 46 : 36,
+                        width: _selectedStop?.id == stop.id ? 42 : 30,
+                        height: _selectedStop?.id == stop.id ? 42 : 30,
                         child: _BusStopPin(
                           key: ValueKey('stop_pin_${stop.id}'),
+                          accentColor: _accentColorForStop(stop),
+                          isTransfer: stop.lineRefs.length > 1,
                           isSelected: _selectedStop?.id == stop.id,
                           onTap: () => _selectStop(stop),
                         ),
                       ),
                   ],
+                ),
+                ListenableBuilder(
+                  listenable: _simulationController,
+                  builder: (_, _) => MarkerLayer(
+                    markers: _buildBusMarkers(_simulationController.buses),
+                  ),
                 ),
               ],
             ),
@@ -326,27 +477,6 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                           setState(() => _activeRouteFilter = null),
                       onStopSelected: (stop) => _selectStop(stop),
                     ),
-                    if (_showSearchAreaButton && !_isSearchOpen) ...[
-                      const SizedBox(height: 10),
-                      FilledButton.icon(
-                        key: const Key('search_area_button'),
-                        onPressed: () => _loadStops(_mapCenter),
-                        icon: const Icon(
-                          Icons.travel_explore_rounded,
-                          size: 18,
-                        ),
-                        label: const Text('Buscar nesta área'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xff162f52),
-                          foregroundColor: Colors.white,
-                          elevation: 4,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -378,7 +508,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: const Text(
-                            '© Esri · OpenStreetMap',
+                            '© OpenFreeMap · OpenStreetMap',
                             style: TextStyle(
                               color: Color(0xff49627e),
                               fontSize: 10,
@@ -409,10 +539,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                           activeRouteFilter: _activeRouteFilter,
                           updatedAt: _updatedAt,
                           distanceLabel: _distanceLabelForStop(_selectedStop!),
-                          onRefresh: () => _loadStops(
-                            _lastFetchedCenter ?? _mapCenter,
-                            incrementSeed: true,
-                          ),
+                          onRefresh: () => _loadStops(incrementSeed: true),
                           onClose: () => setState(() => _selectedStop = null),
                           onOpenBusDetails: _openBusDetails,
                           onOpenLineArrivals: (stop, route) =>
@@ -431,43 +558,58 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
 class _BusStopPin extends StatelessWidget {
   const _BusStopPin({
     super.key,
+    required this.accentColor,
+    required this.isTransfer,
     required this.isSelected,
     required this.onTap,
   });
 
+  final Color accentColor;
+  final bool isTransfer;
   final bool isSelected;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: Center(
+  Widget build(BuildContext context) => Center(
+    child: GestureDetector(
+      onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        width: isSelected ? 38 : 28,
-        height: isSelected ? 38 : 28,
+        width: isSelected ? 34 : (isTransfer ? 20 : 16),
+        height: isSelected ? 34 : (isTransfer ? 20 : 16),
         decoration: BoxDecoration(
-          color: isSelected
-              ? const Color(0xfff58a1f)
-              : const Color(0xff162f52),
+          color: isSelected ? const Color(0xfff58a1f) : Colors.white,
           shape: BoxShape.circle,
           border: Border.all(
-            color: Colors.white,
-            width: isSelected ? 2.5 : 2,
+            color: isSelected ? Colors.white : accentColor,
+            width: isSelected ? 2.5 : (isTransfer ? 3.2 : 2.8),
           ),
           boxShadow: const [
             BoxShadow(
               color: Color(0x330f2948),
-              blurRadius: 6,
+              blurRadius: 5,
               offset: Offset(0, 2),
             ),
           ],
         ),
-        child: Icon(
-          Icons.directions_bus_filled_rounded,
-          color: Colors.white,
-          size: isSelected ? 19 : 14,
-        ),
+        child: isSelected
+            ? const Icon(
+                Icons.location_on_rounded,
+                color: Colors.white,
+                size: 18,
+              )
+            : isTransfer
+            ? Center(
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: accentColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              )
+            : null,
       ),
     ),
   );
