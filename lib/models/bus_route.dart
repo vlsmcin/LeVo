@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 enum Occupancy { light, moderate, full, intense }
 
@@ -61,6 +62,9 @@ class BusRoute {
     required this.destination,
     required this.durationMinutes,
     required this.arrivals,
+    this.color = const Color(0xff2563eb),
+    this.path = const [],
+    this.stopLocations = const [],
   });
 
   final String name;
@@ -68,6 +72,11 @@ class BusRoute {
   final String destination;
   final int durationMinutes;
   final List<BusArrival> arrivals;
+  final Color color;
+  final List<LatLng> path;
+  final List<LatLng> stopLocations;
+
+  bool get hasPath => path.length >= 2;
 
   String get code {
     final match = RegExp(r'\d+').firstMatch(name);
