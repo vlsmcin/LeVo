@@ -233,9 +233,7 @@ class _StopBusCard extends StatelessWidget {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: isHighlighted
-                        ? const Color(0xfff58a1f)
-                        : const Color(0xff162f52),
+                    color: bus.route.color,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(

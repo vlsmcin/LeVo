@@ -8,11 +8,13 @@ class BusDetailsScreen extends StatefulWidget {
     required this.route,
     required this.arrival,
     required this.arrivalTime,
+    this.onPassengersReported,
   });
 
   final BusRoute route;
   final BusArrival arrival;
   final DateTime arrivalTime;
+  final ValueChanged<int>? onPassengersReported;
 
   @override
   State<BusDetailsScreen> createState() => _BusDetailsScreenState();
@@ -53,6 +55,7 @@ class _BusDetailsScreenState extends State<BusDetailsScreen> {
       return;
     }
     setState(() => _passengers = passengers);
+    widget.onPassengersReported?.call(passengers);
     FocusScope.of(context).unfocus();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
