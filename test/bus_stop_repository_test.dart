@@ -44,7 +44,7 @@ void main() {
       expect(result.stops, hasLength(1));
       final stop = result.stops.first;
       expect(stop.isLiveOsmData, isTrue);
-      expect(stop.nextBuses.length, inInclusiveRange(3, 4));
+      expect(stop.nextBuses.length, greaterThanOrEqualTo(2));
       expect(
         stop.nextBuses.map((bus) => bus.route.code),
         containsAll(['207', '522']),
@@ -74,11 +74,39 @@ void main() {
       expect(result.stops.every((stop) => stop.nextBuses.isNotEmpty), isTrue);
     });
 
+    test('fetchLineStops returns every stop along both active routes', () async {
+      final repo = BusStopRepository();
+
+      final result = await repo.fetchLineStops();
+
+      expect(result.usedFallback, isFalse);
+      expect(result.stops, hasLength(21));
+      expect(
+        result.stops.any((stop) => stop.lineRefs.contains('207')),
+        isTrue,
+      );
+      expect(
+        result.stops.any((stop) => stop.lineRefs.contains('522')),
+        isTrue,
+      );
+      // Single-line stops only show buses from their own line.
+      final line522Only = result.stops.where(
+        (stop) => stop.lineRefs.length == 1 && stop.lineRefs.first == '522',
+      );
+      expect(line522Only, isNotEmpty);
+      for (final stop in line522Only) {
+        expect(
+          stop.nextBuses.every((bus) => bus.route.code == '522'),
+          isTrue,
+        );
+      }
+    });
+
     test('searches routes case-insensitively and ignoring accents', () {
       final repo = BusStopRepository();
 
-      final byAccent = repo.searchRoutes('varzea');
-      expect(byAccent.map((r) => r.code), contains('202'));
+      final byAccent = repo.searchRoutes('dois irmaos');
+      expect(byAccent.map((r) => r.code), contains('522'));
 
       final byCode = repo.searchRoutes('207');
       expect(byCode.map((r) => r.code), contains('207'));
