@@ -4,6 +4,7 @@ import '../models/bus_route.dart';
 import '../models/bus_stop.dart';
 import '../services/overpass_stop_service.dart';
 import 'mock_bus_repository.dart';
+import 'recife_route_paths.dart';
 
 class StopFetchResult {
   const StopFetchResult({
@@ -28,6 +29,14 @@ class BusStopRepository {
 
   List<BusRoute> get routes => mockBusRepository.routes;
 
+  /// Returns every curated stop belonging to the active bus lines in the app,
+  /// anchored along their route polylines.
+  Future<StopFetchResult> fetchLineStops({int refreshSeed = 0}) async =>
+      StopFetchResult(
+        stops: _buildCuratedLineStops(refreshSeed),
+        usedFallback: false,
+      );
+
   Future<StopFetchResult> fetchStopsNear(
     LatLng center, {
     double radiusMeters = 750,
@@ -42,20 +51,29 @@ class BusStopRepository {
       );
       if (osmStops.isNotEmpty) {
         final mapped = osmStops
-            .map((stop) => _enrichStop(stop, isLiveOsm: true, seed: refreshSeed))
+            .map(
+              (stop) => _enrichStop(
+                stop,
+                isLiveOsm: true,
+                seed: refreshSeed,
+                strictLineRefs: false,
+              ),
+            )
             .toList();
         return StopFetchResult(stops: mapped, usedFallback: false);
       }
       return StopFetchResult(
-        stops: _buildFallbackStops(refreshSeed),
+        stops: _buildCuratedLineStops(refreshSeed),
         usedFallback: true,
-        notice: 'Nenhuma parada encontrada nesta área. Exibindo paradas de Recife.',
+        notice:
+            'Nenhuma parada encontrada nesta área. Exibindo paradas das linhas.',
       );
     } catch (_) {
       return StopFetchResult(
-        stops: _buildFallbackStops(refreshSeed),
+        stops: _buildCuratedLineStops(refreshSeed),
         usedFallback: true,
-        notice: 'Sem conexão com OpenStreetMap. Exibindo paradas de demonstração.',
+        notice:
+            'Sem conexão com OpenStreetMap. Exibindo paradas das linhas em Recife.',
       );
     }
   }
@@ -76,7 +94,10 @@ class BusStopRepository {
     if (normalized.isEmpty) return stops;
     return stops.where((stop) {
       final routeText = stop.nextBuses
-          .map((bus) => '${bus.route.name} ${bus.route.origin} ${bus.route.destination}')
+          .map(
+            (bus) =>
+                '${bus.route.name} ${bus.route.origin} ${bus.route.destination}',
+          )
           .join(' ');
       final haystack = _normalize(
         '${stop.name} ${stop.subtitle ?? ''} ${stop.lineRefs.join(' ')} $routeText',
@@ -85,14 +106,23 @@ class BusStopRepository {
     }).toList();
   }
 
-  List<BusStop> _buildFallbackStops(int seed) => _fallbackRecifeStops
-      .map((stop) => _enrichStop(stop, isLiveOsm: false, seed: seed))
+  List<BusStop> _buildCuratedLineStops(int seed) => RecifeRoutePaths
+      .allLineStops
+      .map(
+        (stop) => _enrichStop(
+          stop,
+          isLiveOsm: false,
+          seed: seed,
+          strictLineRefs: true,
+        ),
+      )
       .toList();
 
   BusStop _enrichStop(
     OsmBusStop raw, {
     required bool isLiveOsm,
     required int seed,
+    required bool strictLineRefs,
   }) {
     final allRoutes = routes;
     final hash = _stableHash(raw.id);
@@ -106,45 +136,56 @@ class BusStopRepository {
       }
     }
 
-    final targetCount = 3 + (hash % 2); // 3 or 4 upcoming buses per stop
-    var cursor = hash % allRoutes.length;
-    while (matched.length < targetCount && matched.length < allRoutes.length) {
-      final candidate = allRoutes[cursor % allRoutes.length];
-      if (!matched.contains(candidate)) {
-        matched.add(candidate);
+    if (!strictLineRefs || matched.isEmpty) {
+      var cursor = hash % allRoutes.length;
+      while (matched.length < allRoutes.length) {
+        final candidate = allRoutes[cursor % allRoutes.length];
+        if (!matched.contains(candidate)) {
+          matched.add(candidate);
+        }
+        cursor++;
       }
-      cursor++;
     }
 
+    // Show 2 upcoming departures per serving line on single-line stops,
+    // or 1-2 per line on shared transfer stops, sorted by ETA.
+    final arrivalsPerRoute = matched.length == 1 ? 3 : 2;
     final arrivals = <StopBusArrival>[];
-    for (var i = 0; i < matched.length; i++) {
-      final route = matched[i];
-      final arrivalIndex = (hash + i + seed) % route.arrivals.length;
-      final baseArrival = route.arrivals[arrivalIndex];
-      final minuteOffset = (hash + i * 3 + seed) % 5;
-      final passengerDelta = ((hash + i * 7 + seed * 3) % 9) - 4;
-      final adjustedPassengers = (baseArrival.passengers + passengerDelta)
-          .clamp(6, baseArrival.capacity + 12);
-      final adjustedMinutes = (baseArrival.minutesFromNow + minuteOffset)
-          .clamp(1, 55);
 
-      arrivals.add(
-        StopBusArrival(
-          route: route,
-          arrival: BusArrival(
-            minutesFromNow: adjustedMinutes,
-            occupancy: occupancyFromCount(
-              adjustedPassengers,
-              baseArrival.capacity,
+    for (var routeIdx = 0; routeIdx < matched.length; routeIdx++) {
+      final route = matched[routeIdx];
+      final takeCount = arrivalsPerRoute.clamp(1, route.arrivals.length);
+
+      for (var slot = 0; slot < takeCount; slot++) {
+        final arrivalIndex =
+            (hash + routeIdx + slot + seed) % route.arrivals.length;
+        final baseArrival = route.arrivals[arrivalIndex];
+        final minuteOffset = ((hash + routeIdx * 3 + seed) % 4) + slot * 9;
+        final passengerDelta =
+            ((hash + routeIdx * 7 + slot * 5 + seed * 3) % 7) - 3;
+        final adjustedPassengers = (baseArrival.passengers + passengerDelta)
+            .clamp(6, baseArrival.capacity + 12);
+        final adjustedMinutes = (baseArrival.minutesFromNow + minuteOffset)
+            .clamp(1, 55);
+
+        arrivals.add(
+          StopBusArrival(
+            route: route,
+            arrival: BusArrival(
+              minutesFromNow: adjustedMinutes,
+              occupancy: occupancyFromCount(
+                adjustedPassengers,
+                baseArrival.capacity,
+              ),
+              updated: baseArrival.updated,
+              busName: baseArrival.busName,
+              busNumber: baseArrival.busNumber,
+              passengers: adjustedPassengers,
+              capacity: baseArrival.capacity,
             ),
-            updated: baseArrival.updated,
-            busName: baseArrival.busName,
-            busNumber: baseArrival.busNumber,
-            passengers: adjustedPassengers,
-            capacity: baseArrival.capacity,
           ),
-        ),
-      );
+        );
+      }
     }
 
     arrivals.sort(
@@ -197,63 +238,4 @@ class BusStopRepository {
     }
     return buffer.toString();
   }
-
-  static const List<OsmBusStop> _fallbackRecifeStops = [
-    OsmBusStop(
-      id: 'mock:boa-vista-1',
-      name: 'Parada Conde da Boa Vista — Soledade',
-      subtitle: 'Av. Conde da Boa Vista',
-      location: LatLng(-8.0578, -34.8856),
-      lineRefs: ['207', '2450', '522'],
-    ),
-    OsmBusStop(
-      id: 'mock:derby',
-      name: 'Estação BRT Derby',
-      subtitle: 'Praça do Derby',
-      location: LatLng(-8.0554, -34.8992),
-      lineRefs: ['1982', '2450', '522'],
-    ),
-    OsmBusStop(
-      id: 'mock:parque-13-maio',
-      name: 'Parada Parque 13 de Maio',
-      subtitle: 'Rua do Hospício, Boa Vista',
-      location: LatLng(-8.0586, -34.8812),
-      lineRefs: ['522', '1982', '207'],
-    ),
-    OsmBusStop(
-      id: 'mock:agamenon',
-      name: 'Parada Av. Agamenon Magalhães',
-      subtitle: 'Sentido Boa Viagem / Derby',
-      location: LatLng(-8.0537, -34.8904),
-      lineRefs: ['060', '207', '202'],
-    ),
-    OsmBusStop(
-      id: 'mock:guararapes',
-      name: 'Parada Av. Guararapes',
-      subtitle: 'Santo Antônio, Centro',
-      location: LatLng(-8.0628, -34.8794),
-      lineRefs: ['522', '2450', '1982'],
-    ),
-    OsmBusStop(
-      id: 'mock:espinheiro',
-      name: 'Parada Rua do Espinheiro',
-      subtitle: 'Espinheiro',
-      location: LatLng(-8.0439, -34.8937),
-      lineRefs: ['522', '060', '202'],
-    ),
-    OsmBusStop(
-      id: 'mock:barro',
-      name: 'Terminal Integrado do Barro',
-      subtitle: 'Av. Dr. José Rufino, Barro',
-      location: LatLng(-8.0886, -34.9457),
-      lineRefs: ['207', '202', '060'],
-    ),
-    OsmBusStop(
-      id: 'mock:macaxeira',
-      name: 'Terminal Integrado da Macaxeira',
-      subtitle: 'Av. Norte Miguel Arraes, Macaxeira',
-      location: LatLng(-8.0155, -34.9301),
-      lineRefs: ['207', '202', '060'],
-    ),
-  ];
 }
