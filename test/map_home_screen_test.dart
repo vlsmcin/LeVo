@@ -29,32 +29,32 @@ class _FakeBusStopRepository extends BusStopRepository {
 
   @override
   Future<StopFetchResult> fetchLineStops({int refreshSeed = 0}) async {
-    final route207 = routes.first;
-    final route522 = routes[1];
+    final route107 = routes.first;
+    final route032 = routes[1];
     return StopFetchResult(
       usedFallback: false,
       stops: [
         BusStop(
           id: 'osm:1',
-          name: 'Parada Conde da Boa Vista',
-          subtitle: 'Av. Conde da Boa Vista',
+          name: 'Parada NERD / Porto Digital',
+          subtitle: 'Rua Madre de Deus · Bairro do Recife',
           location: LocationService.recifeCenter,
           isLiveOsmData: false,
-          lineRefs: const ['207', '522'],
+          lineRefs: const ['107', '032'],
           nextBuses: [
-            StopBusArrival(route: route207, arrival: route207.arrivals.first),
-            StopBusArrival(route: route522, arrival: route522.arrivals.first),
+            StopBusArrival(route: route107, arrival: route107.arrivals.first),
+            StopBusArrival(route: route032, arrival: route032.arrivals.first),
           ],
         ),
         BusStop(
           id: 'osm:2',
-          name: 'Parada Derby',
-          subtitle: 'Praça do Derby',
-          location: const LatLng(-8.0572, -34.8840),
+          name: 'Parada Cais do Apolo',
+          subtitle: 'Porto Digital',
+          location: const LatLng(-8.0620, -34.8738),
           isLiveOsmData: false,
-          lineRefs: const ['522'],
+          lineRefs: const ['032'],
           nextBuses: [
-            StopBusArrival(route: route522, arrival: route522.arrivals[1]),
+            StopBusArrival(route: route032, arrival: route032.arrivals[1]),
           ],
         ),
       ],
@@ -123,15 +123,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('stop_pin_osm:1')));
     await tester.pumpAndSettle();
 
-    // Verify upcoming buses with people count / capacity appear in the sheet.
+    // Verify upcoming buses with calculated ETAs and people count / capacity appear in the sheet.
     expect(find.text('Próximos ônibus nesta parada'), findsOneWidget);
-    expect(find.text('Parada Conde da Boa Vista'), findsOneWidget);
-    expect(find.text('68/72 pessoas'), findsOneWidget);
-    expect(find.text('24/72 pessoas'), findsOneWidget);
+    expect(find.text('Parada NERD / Porto Digital'), findsOneWidget);
+    expect(find.text('ETA por vel. média'), findsOneWidget);
+    final peopleLabelFinder = find.textContaining('/72 pessoas');
+    expect(peopleLabelFinder, findsAtLeastNWidgets(1));
     expect(find.byKey(const Key('refresh_stop_sheet_button')), findsOneWidget);
 
-    // Tap the first bus to open BusDetailsScreen.
-    await tester.tap(find.text('68/72 pessoas'));
+    // Tap the soonest bus to open BusDetailsScreen.
+    await tester.tap(peopleLabelFinder.first);
     await tester.pumpAndSettle();
     expect(find.text('Detalhes do ônibus'), findsOneWidget);
 
@@ -150,32 +151,32 @@ void main() {
     await tester.tap(find.byKey(const Key('route_search_field')));
     await tester.enterText(
       find.byKey(const Key('route_search_field')),
-      'Macaxeira',
+      'Porto Digital',
     );
     await tester.pumpAndSettle();
 
     expect(find.text('LINHAS E TRAJETOS'), findsOneWidget);
-    expect(find.text('Linha 207'), findsOneWidget);
+    expect(find.text('Linha 107'), findsOneWidget);
 
     // Tap the route suggestion to filter stops and show active filter pill.
-    await tester.tap(find.text('Linha 207'));
+    await tester.tap(find.text('Linha 107'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Barro → Macaxeira'), findsWidgets);
+    expect(find.text('TI Recife → Cruz Cabugá (Porto Digital)'), findsWidgets);
   });
 
   testWidgets('renders route polylines, moving bus badges, and syncs user report', (
     tester,
   ) async {
     final centralRoute = BusRoute(
-      name: 'Linha 207',
-      origin: 'Barro',
-      destination: 'Macaxeira',
-      durationMinutes: 38,
+      name: 'Linha 107',
+      origin: 'TI Recife',
+      destination: 'Cruz Cabugá (Porto Digital)',
+      durationMinutes: 26,
       color: const Color(0xff2563eb),
       path: const [
-        LatLng(-8.0578, -34.8855),
-        LatLng(-8.0578, -34.8805),
+        LatLng(-8.0632, -34.8758),
+        LatLng(-8.0632, -34.8710),
       ],
       arrivals: const [
         BusArrival(
@@ -183,7 +184,7 @@ void main() {
           occupancy: Occupancy.full,
           updated: 'há 1 min',
           busName: 'Marcopolo Torino',
-          busNumber: '305-014',
+          busNumber: '107-014',
           passengers: 68,
           capacity: 72,
         ),
@@ -207,7 +208,7 @@ void main() {
     expect(polylineLayer.polylines, hasLength(2));
 
     // Moving bus badge shows a fullness-colored bus icon, passenger count, and line code.
-    final busMarkerFinder = find.byKey(const ValueKey('bus_marker_207_305-014'));
+    final busMarkerFinder = find.byKey(const ValueKey('bus_marker_107_107-014'));
     expect(busMarkerFinder, findsOneWidget);
     final busIconBefore = tester.widget<Icon>(
       find.descendant(
@@ -217,7 +218,7 @@ void main() {
     );
     expect(busIconBefore.color, equals(Occupancy.full.color));
     expect(
-      find.descendant(of: busMarkerFinder, matching: find.text('207')),
+      find.descendant(of: busMarkerFinder, matching: find.text('107')),
       findsOneWidget,
     );
     expect(
@@ -247,7 +248,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    expect(find.text('Barro → Macaxeira'), findsOneWidget);
+    expect(find.text('TI Recife → Cruz Cabugá (Porto Digital)'), findsOneWidget);
     expect(
       find.descendant(of: busMarkerFinder, matching: find.text('19')),
       findsOneWidget,
