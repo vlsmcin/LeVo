@@ -118,7 +118,7 @@ class MockBusRepository {
       durationMinutes: 42,
       color: RioCopacabanaPaths.line483Color,
       path: RioCopacabanaPaths.line483,
-      stopLocations: RioCopacabanaPaths.copacabanaStopLocations,
+      stopLocations: RioCopacabanaPaths.line483StopLocations,
       isOneWayLoop: true,
       arrivals: [
         BusArrival(
@@ -166,7 +166,7 @@ class MockBusRepository {
       durationMinutes: 46,
       color: RioCopacabanaPaths.line456Color,
       path: RioCopacabanaPaths.line456,
-      stopLocations: RioCopacabanaPaths.copacabanaStopLocations,
+      stopLocations: RioCopacabanaPaths.line456StopLocations,
       isOneWayLoop: true,
       arrivals: [
         BusArrival(

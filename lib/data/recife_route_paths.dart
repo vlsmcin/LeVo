@@ -5,10 +5,8 @@ import '../services/overpass_stop_service.dart';
 
 /// Road-snapped Recife street corridors (derived from OpenStreetMap/OSRM)
 /// passing right next to the NERD Building (Rua Dona Maria César, 70)
-/// in Porto Digital / Bairro do Recife.
-///
-/// Route colors (Royal Blue and Violet) are intentionally distinct from the
-/// four occupancy fullness colors (emerald, amber, orange, red).
+/// in Porto Digital / Bairro do Recife, with complete official stop lists
+/// for Linha 107 and Linha 032.
 abstract final class RecifeRoutePaths {
   /// NERD Building (Núcleo de Empreendedorismo e Residência Digital) — Porto Digital.
   static const LatLng nerdBuildingLocation = LatLng(-8.063992, -34.872229);
@@ -16,9 +14,9 @@ abstract final class RecifeRoutePaths {
   static const Color line107Color = Color(0xff2563eb); // Royal Blue
   static const Color line032Color = Color(0xff7c3aed); // Violet
 
-  /// Linha 107: TI Recife -> Ponte Maurício de Nassau -> Av. Marquês de Olinda /
-  /// NERD Building -> Cais do Apolo (Porto Digital / PCR) -> Ponte do Limoeiro ->
-  /// Av. Cruz Cabugá (Tacaruna).
+  /// Linha 107: TI Recife -> Ponte Maurício de Nassau -> Rua Madre de Deus /
+  /// NERD Building -> Cais do Apolo (Porto Digital / TRF5 / CESAR / PCR) ->
+  /// Ponte do Limoeiro -> Av. Cruz Cabugá -> Shopping Tacaruna.
   static const List<LatLng> line107 = [
     LatLng(-8.071309, -34.883288),
     LatLng(-8.07134, -34.883313),
@@ -81,19 +79,29 @@ abstract final class RecifeRoutePaths {
   /// Exact road-snapped stop coordinates along Linha 107 in route order.
   static const List<LatLng> line107Stops = [
     LatLng(-8.071309, -34.883288),
-    LatLng(-8.065909, -34.878901),
+    LatLng(-8.06872, -34.880875),
+    LatLng(-8.065909, -34.878902),
+    LatLng(-8.066065, -34.876299),
     LatLng(-8.064092, -34.876301),
     LatLng(-8.0633, -34.873702),
-    LatLng(-8.062085, -34.873653),
-    LatLng(-8.056213, -34.872109),
-    LatLng(-8.050816, -34.872713),
-    LatLng(-8.046107, -34.875928),
+    LatLng(-8.06248, -34.873792),
+    LatLng(-8.059601, -34.872595),
+    LatLng(-8.057893, -34.87235),
+    LatLng(-8.056199, -34.872107),
+    LatLng(-8.053401, -34.871503),
+    LatLng(-8.050595, -34.872996),
+    LatLng(-8.047491, -34.876913),
+    LatLng(-8.045797, -34.875704),
+    LatLng(-8.043588, -34.874024),
+    LatLng(-8.040994, -34.872209),
+    LatLng(-8.035638, -34.868462),
+    LatLng(-8.029699, -34.864604),
     LatLng(-8.034313, -34.869393),
   ];
 
   /// Linha 032: Boa Viagem (Setúbal) -> Pina -> Cais José Estelita ->
-  /// Ponte 12 de Setembro -> Av. Alfredo Lisboa / NERD Building ->
-  /// Cais do Apolo (Porto Digital) -> Ponte Buarque de Macedo ->
+  /// Cais de Santa Rita -> Ponte 12 de Setembro -> Av. Alfredo Lisboa /
+  /// NERD Building -> Cais do Apolo (Porto Digital) -> Ponte Buarque de Macedo ->
   /// Av. Conde da Boa Vista -> Praça do Derby.
   static const List<LatLng> line032 = [
     LatLng(-8.109916, -34.890845),
@@ -203,39 +211,65 @@ abstract final class RecifeRoutePaths {
   /// Exact road-snapped stop coordinates along Linha 032 in route order.
   static const List<LatLng> line032Stops = [
     LatLng(-8.109916, -34.890845),
-    LatLng(-8.098649, -34.885669),
+    LatLng(-8.106001, -34.888998),
+    LatLng(-8.102172, -34.887263),
+    LatLng(-8.098296, -34.885511),
+    LatLng(-8.093996, -34.884217),
+    LatLng(-8.089603, -34.882797),
     LatLng(-8.087112, -34.884891),
-    LatLng(-8.07503, -34.886031),
-    LatLng(-8.071658, -34.877548),
-    LatLng(-8.06607, -34.872915),
-    LatLng(-8.0633, -34.873702),
-    LatLng(-8.062362, -34.873905),
-    LatLng(-8.061452, -34.877189),
-    LatLng(-8.060417, -34.884608),
+    LatLng(-8.079817, -34.891883),
+    LatLng(-8.076623, -34.889991),
+    LatLng(-8.075023, -34.885799),
+    LatLng(-8.073106, -34.880794),
+    LatLng(-8.071844, -34.878022),
+    LatLng(-8.069397, -34.875207),
+    LatLng(-8.065804, -34.872695),
+    LatLng(-8.063296, -34.873668),
+    LatLng(-8.062481, -34.873758),
+    LatLng(-8.061353, -34.877613),
+    LatLng(-8.058522, -34.879365),
+    LatLng(-8.057616, -34.882951),
+    LatLng(-8.060598, -34.884251),
+    LatLng(-8.059215, -34.886909),
+    LatLng(-8.05749, -34.889894),
+    LatLng(-8.055605, -34.895404),
     LatLng(-8.056599, -34.898215),
   ];
 
-  /// Complete stop list along Linha 107 and Linha 032 anchored directly on
-  /// the road-snapped street polylines.
+  /// Complete stop list served exclusively by Linha 107 and/or Linha 032.
   static const List<OsmBusStop> allLineStops = [
     OsmBusStop(
       id: 'stop:107-ti-recife',
       name: 'Terminal Integrado do Recife',
-      subtitle: 'Av. Dantas Barreto · São José',
+      subtitle: 'Av. Sul / Dantas Barreto · São José',
       location: LatLng(-8.071309, -34.883288),
       lineRefs: ['107'],
     ),
     OsmBusStop(
+      id: 'stop:107-sao-jose',
+      name: 'Parada Av. Dantas Barreto — São José',
+      subtitle: 'Av. Dantas Barreto · Mercado de São José',
+      location: LatLng(-8.06872, -34.880875),
+      lineRefs: ['107'],
+    ),
+    OsmBusStop(
       id: 'stop:107-carmo',
-      name: 'Parada Av. Nossa Sra. do Carmo',
-      subtitle: 'Santo Antônio · Centro',
-      location: LatLng(-8.065909, -34.878901),
+      name: 'Parada Basílica do Carmo',
+      subtitle: 'Av. Nossa Sra. do Carmo · Santo Antônio',
+      location: LatLng(-8.065909, -34.878902),
+      lineRefs: ['107'],
+    ),
+    OsmBusStop(
+      id: 'stop:107-martins-barros',
+      name: 'Estação BRT Istmo / Martins de Barros',
+      subtitle: 'Av. Martins de Barros · Santo Antônio',
+      location: LatLng(-8.066065, -34.876299),
       lineRefs: ['107'],
     ),
     OsmBusStop(
       id: 'stop:107-mauricio-nassau',
       name: 'Parada Ponte Maurício de Nassau',
-      subtitle: 'Av. Martins de Barros · Bairro do Recife',
+      subtitle: 'Av. Marquês de Olinda · Bairro do Recife',
       location: LatLng(-8.064092, -34.876301),
       lineRefs: ['107'],
     ),
@@ -249,92 +283,239 @@ abstract final class RecifeRoutePaths {
     OsmBusStop(
       id: 'stop:shared-cais-apolo',
       name: 'Parada Cais do Apolo — Porto Digital',
-      subtitle: 'Cais do Apolo · NGPD / Teatro Hermilo',
-      location: LatLng(-8.062085, -34.873653),
+      subtitle: 'Cais do Apolo · Banco do Brasil / NGPD',
+      location: LatLng(-8.06248, -34.873792),
       lineRefs: ['107', '032'],
+    ),
+    OsmBusStop(
+      id: 'stop:107-trf5',
+      name: 'Parada Cais do Apolo — TRF5 / Teatro Hermilo',
+      subtitle: 'Cais do Apolo · Bairro do Recife',
+      location: LatLng(-8.059601, -34.872595),
+      lineRefs: ['107'],
+    ),
+    OsmBusStop(
+      id: 'stop:107-cesar-school',
+      name: 'Parada Cais do Apolo — CESAR School',
+      subtitle: 'Cais do Apolo · Porto Digital',
+      location: LatLng(-8.057893, -34.87235),
+      lineRefs: ['107'],
     ),
     OsmBusStop(
       id: 'stop:107-pcr',
       name: 'Parada Prefeitura do Recife (PCR)',
-      subtitle: 'Cais do Apolo · TRF5 / Forte do Brum',
-      location: LatLng(-8.056213, -34.872109),
+      subtitle: 'Cais do Apolo · Sede da Prefeitura',
+      location: LatLng(-8.056199, -34.872107),
+      lineRefs: ['107'],
+    ),
+    OsmBusStop(
+      id: 'stop:107-forte-brum',
+      name: 'Parada Forte do Brum',
+      subtitle: 'Av. Militar · Bairro do Recife',
+      location: LatLng(-8.053401, -34.871503),
       lineRefs: ['107'],
     ),
     OsmBusStop(
       id: 'stop:107-limoeiro',
-      name: 'Parada Ponte do Limoeiro',
-      subtitle: 'Av. Norte · Santo Amaro',
-      location: LatLng(-8.050816, -34.872713),
+      name: 'Parada Ponte do Limoeiro / 21º CSM',
+      subtitle: 'Av. Norte Miguel Arraes · Santo Amaro',
+      location: LatLng(-8.050595, -34.872996),
       lineRefs: ['107'],
     ),
     OsmBusStop(
-      id: 'stop:107-cabuga-sul',
-      name: 'Parada Av. Cruz Cabugá — Santo Amaro',
-      subtitle: 'Av. Cruz Cabugá',
-      location: LatLng(-8.046107, -34.875928),
+      id: 'stop:107-hospital-cancer',
+      name: 'Parada Cruz Cabugá — Hospital de Câncer',
+      subtitle: 'Av. Cruz Cabugá · Santo Amaro',
+      location: LatLng(-8.047491, -34.876913),
+      lineRefs: ['107'],
+    ),
+    OsmBusStop(
+      id: 'stop:107-santa-casa',
+      name: 'Parada Cruz Cabugá — Santa Casa / Seinfra',
+      subtitle: 'Av. Cruz Cabugá · Santo Amaro',
+      location: LatLng(-8.045797, -34.875704),
+      lineRefs: ['107'],
+    ),
+    OsmBusStop(
+      id: 'stop:107-fiepe',
+      name: 'Parada Cruz Cabugá — Casa da Indústria',
+      subtitle: 'Av. Cruz Cabugá · FIEPE / SENAI',
+      location: LatLng(-8.043588, -34.874024),
+      lineRefs: ['107'],
+    ),
+    OsmBusStop(
+      id: 'stop:107-hospital-naval',
+      name: 'Parada Cruz Cabugá — Hospital Naval',
+      subtitle: 'Av. Cruz Cabugá · Santo Amaro',
+      location: LatLng(-8.040994, -34.872209),
+      lineRefs: ['107'],
+    ),
+    OsmBusStop(
+      id: 'stop:107-carlos-pinto',
+      name: 'Parada Cruz Cabugá — Praça Carlos Pinto',
+      subtitle: 'Av. Cruz Cabugá · Santo Amaro Norte',
+      location: LatLng(-8.035638, -34.868462),
+      lineRefs: ['107'],
+    ),
+    OsmBusStop(
+      id: 'stop:107-memorial-arcoverde',
+      name: 'Parada Memorial Arcoverde',
+      subtitle: 'Complexo Salgadinho · Divisa Olinda',
+      location: LatLng(-8.029699, -34.864604),
       lineRefs: ['107'],
     ),
     OsmBusStop(
       id: 'stop:107-cabuga-norte',
-      name: 'Parada Av. Cruz Cabugá — Shopping Tacaruna',
-      subtitle: 'Av. Cruz Cabugá · Campo Grande',
+      name: 'Parada Shopping Tacaruna',
+      subtitle: 'Av. Gov. Agamenon Magalhães · Santo Amaro',
       location: LatLng(-8.034313, -34.869393),
       lineRefs: ['107'],
     ),
     OsmBusStop(
       id: 'stop:032-boa-viagem',
-      name: 'Parada Av. Conselheiro Aguiar',
-      subtitle: 'Boa Viagem / Setúbal',
+      name: 'Parada Conselheiro Aguiar — Setúbal',
+      subtitle: 'Av. Conselheiro Aguiar · Boa Viagem',
       location: LatLng(-8.109916, -34.890845),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-padre-carapuceiro',
+      name: 'Parada Conselheiro Aguiar / Carapuceiro',
+      subtitle: 'Av. Conselheiro Aguiar · Shopping Recife',
+      location: LatLng(-8.106001, -34.888998),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-terceiro-jardim',
+      name: 'Parada Terceiro Jardim de Boa Viagem',
+      subtitle: 'Av. Conselheiro Aguiar · Boa Viagem',
+      location: LatLng(-8.102172, -34.887263),
       lineRefs: ['032'],
     ),
     OsmBusStop(
       id: 'stop:032-segundo-jardim',
       name: 'Parada Segundo Jardim de Boa Viagem',
       subtitle: 'Av. Conselheiro Aguiar · Boa Viagem',
-      location: LatLng(-8.098649, -34.885669),
+      location: LatLng(-8.098296, -34.885511),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-primeiro-jardim',
+      name: 'Parada Primeiro Jardim / Ribeiro de Brito',
+      subtitle: 'Av. Conselheiro Aguiar · Boa Viagem',
+      location: LatLng(-8.093996, -34.884217),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-antonio-goes',
+      name: 'Parada Av. Antônio de Góes — JCPM',
+      subtitle: 'Av. Eng. Antônio de Góes · Pina',
+      location: LatLng(-8.089603, -34.882797),
       lineRefs: ['032'],
     ),
     OsmBusStop(
       id: 'stop:032-pina',
-      name: 'Parada Pina — Av. Antônio de Góes',
-      subtitle: 'Pina · Próx. Ponte Paulo Guerra',
+      name: 'Parada Pina — Ponte Paulo Guerra',
+      subtitle: 'Av. Eng. Antônio de Góes · Pina',
       location: LatLng(-8.087112, -34.884891),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-cabanga',
+      name: 'Parada Cabanga Iate Clube',
+      subtitle: 'Av. Eng. José Estelita · Cabanga',
+      location: LatLng(-8.079817, -34.891883),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-estelita-sul',
+      name: 'Parada Cais José Estelita — Pátio Ferroviário',
+      subtitle: 'Av. Eng. José Estelita · Cabanga',
+      location: LatLng(-8.076623, -34.889991),
       lineRefs: ['032'],
     ),
     OsmBusStop(
       id: 'stop:032-estelita',
       name: 'Parada Cais José Estelita',
-      subtitle: 'Av. Eng. José Estelita · Cabanga',
-      location: LatLng(-8.07503, -34.886031),
+      subtitle: 'Av. Eng. José Estelita · São José',
+      location: LatLng(-8.075023, -34.885799),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-cinco-pontas',
+      name: 'Parada Forte das Cinco Pontas',
+      subtitle: 'Viaduto das Cinco Pontas · São José',
+      location: LatLng(-8.073106, -34.880794),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-torres-gemeas',
+      name: 'Parada Cais de Santa Rita — Marina',
+      subtitle: 'Cais de Santa Rita · Torres Gêmeas',
+      location: LatLng(-8.071844, -34.878022),
       lineRefs: ['032'],
     ),
     OsmBusStop(
       id: 'stop:032-santa-rita',
-      name: 'Parada Cais de Santa Rita',
-      subtitle: 'São José · Centro',
-      location: LatLng(-8.071658, -34.877548),
+      name: 'Terminal Cais de Santa Rita',
+      subtitle: 'Cais de Santa Rita · Centro',
+      location: LatLng(-8.069397, -34.875207),
       lineRefs: ['032'],
     ),
     OsmBusStop(
       id: 'stop:032-marco-zero',
       name: 'Parada Av. Alfredo Lisboa — Marco Zero',
       subtitle: 'Bairro do Recife · Cais do Sertão / NERD',
-      location: LatLng(-8.06607, -34.872915),
+      location: LatLng(-8.065804, -34.872695),
       lineRefs: ['032'],
     ),
     OsmBusStop(
       id: 'stop:032-buarque',
       name: 'Parada Rua do Imperador / Praça da República',
       subtitle: 'Santo Antônio · Ponte Buarque de Macedo',
-      location: LatLng(-8.061452, -34.877189),
+      location: LatLng(-8.061353, -34.877613),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-aurora',
+      name: 'Parada Rua da Aurora — Princesa Isabel',
+      subtitle: 'Rua da Aurora · Santo Amaro / Boa Vista',
+      location: LatLng(-8.058522, -34.879365),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-hospicio',
+      name: 'Parada Parque 13 de Maio / Rua do Hospício',
+      subtitle: 'Rua do Hospício · Boa Vista',
+      location: LatLng(-8.057616, -34.882951),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-boa-vista-leste',
+      name: 'Parada Conde da Boa Vista — Hospício',
+      subtitle: 'Av. Conde da Boa Vista · Boa Vista',
+      location: LatLng(-8.060598, -34.884251),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-shopping-boa-vista',
+      name: 'Parada Conde da Boa Vista — Shopping',
+      subtitle: 'Av. Conde da Boa Vista · Shopping Boa Vista',
+      location: LatLng(-8.059215, -34.886909),
       lineRefs: ['032'],
     ),
     OsmBusStop(
       id: 'stop:032-boa-vista',
       name: 'Parada Conde da Boa Vista — Soledade',
-      subtitle: 'Av. Conde da Boa Vista',
-      location: LatLng(-8.060417, -34.884608),
+      subtitle: 'Av. Conde da Boa Vista · Soledade',
+      location: LatLng(-8.05749, -34.889894),
+      lineRefs: ['032'],
+    ),
+    OsmBusStop(
+      id: 'stop:032-carlos-lima',
+      name: 'Parada Av. Carlos de Lima Cavalcanti',
+      subtitle: 'Boa Vista / Derby',
+      location: LatLng(-8.055605, -34.895404),
       lineRefs: ['032'],
     ),
     OsmBusStop(
