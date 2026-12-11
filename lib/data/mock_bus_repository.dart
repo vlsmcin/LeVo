@@ -1,10 +1,19 @@
 import '../models/bus_route.dart';
+import '../models/city_mode.dart';
 import 'recife_route_paths.dart';
+import 'rio_copacabana_paths.dart';
 
 class MockBusRepository {
-  const MockBusRepository();
+  const MockBusRepository({this.city = TransitCity.recife});
 
-  List<BusRoute> get routes => const [
+  final TransitCity city;
+
+  List<BusRoute> get routes => switch (city) {
+    TransitCity.recife => _recifeRoutes,
+    TransitCity.rioCopacabana => _rioCopacabanaRoutes,
+  };
+
+  static const List<BusRoute> _recifeRoutes = [
     BusRoute(
       name: 'Linha 207',
       origin: 'Barro',
@@ -95,6 +104,103 @@ class MockBusRepository {
           busName: 'Marcopolo Torino',
           busNumber: '220-004',
           passengers: 19,
+          capacity: 72,
+        ),
+      ],
+    ),
+  ];
+
+  static const List<BusRoute> _rioCopacabanaRoutes = [
+    BusRoute(
+      name: 'Linha 483',
+      origin: 'Penha',
+      destination: 'General Osório',
+      durationMinutes: 42,
+      color: RioCopacabanaPaths.line483Color,
+      path: RioCopacabanaPaths.line483,
+      stopLocations: RioCopacabanaPaths.copacabanaStopLocations,
+      arrivals: [
+        BusArrival(
+          minutesFromNow: 3,
+          occupancy: Occupancy.moderate,
+          updated: 'GPS SMTR · Copacabana',
+          busName: 'Marcopolo Torino S',
+          busNumber: 'B31084',
+          passengers: 44,
+          capacity: 72,
+        ),
+        BusArrival(
+          minutesFromNow: 9,
+          occupancy: Occupancy.full,
+          updated: 'GPS SMTR · Copacabana',
+          busName: 'Caio Apache VIP',
+          busNumber: 'B31020',
+          passengers: 63,
+          capacity: 72,
+        ),
+        BusArrival(
+          minutesFromNow: 18,
+          occupancy: Occupancy.light,
+          updated: 'GPS SMTR · Copacabana',
+          busName: 'Marcopolo Torino S',
+          busNumber: 'B31055',
+          passengers: 26,
+          capacity: 72,
+        ),
+        BusArrival(
+          minutesFromNow: 29,
+          occupancy: Occupancy.moderate,
+          updated: 'GPS SMTR · Copacabana',
+          busName: 'Neobus Mega Plus',
+          busNumber: 'B31004',
+          passengers: 48,
+          capacity: 72,
+        ),
+      ],
+    ),
+    BusRoute(
+      name: 'Linha 456',
+      origin: 'Norte Shopping',
+      destination: 'General Osório',
+      durationMinutes: 46,
+      color: RioCopacabanaPaths.line456Color,
+      path: RioCopacabanaPaths.line456,
+      stopLocations: RioCopacabanaPaths.copacabanaStopLocations,
+      arrivals: [
+        BusArrival(
+          minutesFromNow: 5,
+          occupancy: Occupancy.light,
+          updated: 'GPS SMTR · Copacabana',
+          busName: 'Caio Apache VIP',
+          busNumber: 'B71007',
+          passengers: 28,
+          capacity: 72,
+        ),
+        BusArrival(
+          minutesFromNow: 14,
+          occupancy: Occupancy.moderate,
+          updated: 'GPS SMTR · Copacabana',
+          busName: 'Marcopolo Torino S',
+          busNumber: 'B71055',
+          passengers: 47,
+          capacity: 72,
+        ),
+        BusArrival(
+          minutesFromNow: 26,
+          occupancy: Occupancy.full,
+          updated: 'GPS SMTR · Copacabana',
+          busName: 'Neobus Mega Plus',
+          busNumber: 'B32668',
+          passengers: 65,
+          capacity: 72,
+        ),
+        BusArrival(
+          minutesFromNow: 39,
+          occupancy: Occupancy.light,
+          updated: 'GPS SMTR · Copacabana',
+          busName: 'Caio Apache VIP',
+          busNumber: 'B71019',
+          passengers: 22,
           capacity: 72,
         ),
       ],

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'models/city_mode.dart';
 import 'screens/map_home_screen.dart';
 
 void main() {
@@ -47,7 +48,7 @@ class DeslotaApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const MapHomeScreen(),
+      home: const MapHomeScreen(initialCity: TransitCity.rioCopacabana),
     );
   }
 }

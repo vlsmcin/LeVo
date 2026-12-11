@@ -11,10 +11,12 @@ class LineArrivalsScreen extends StatefulWidget {
     super.key,
     this.initialRoute,
     this.stopName,
+    this.availableRoutes,
   });
 
   final BusRoute? initialRoute;
   final String? stopName;
+  final List<BusRoute>? availableRoutes;
 
   @override
   State<LineArrivalsScreen> createState() => _LineArrivalsScreenState();
@@ -22,6 +24,7 @@ class LineArrivalsScreen extends StatefulWidget {
 
 class _LineArrivalsScreenState extends State<LineArrivalsScreen> {
   final _repository = const MockBusRepository();
+  late final List<BusRoute> _routes;
   late BusRoute _route;
   late TimeOfDay _deadline;
   bool _withoutDeadline = false;
@@ -30,6 +33,10 @@ class _LineArrivalsScreenState extends State<LineArrivalsScreen> {
   @override
   void initState() {
     super.initState();
+    _routes =
+        (widget.availableRoutes != null && widget.availableRoutes!.isNotEmpty)
+        ? widget.availableRoutes!
+        : _repository.routes;
     _route = _resolveInitialRoute(widget.initialRoute);
     _deadline = TimeOfDay.fromDateTime(
       DateTime.now().add(const Duration(minutes: 60)),
@@ -37,15 +44,15 @@ class _LineArrivalsScreenState extends State<LineArrivalsScreen> {
   }
 
   BusRoute _resolveInitialRoute(BusRoute? candidate) {
-    if (candidate == null) return _repository.routes.first;
-    for (final route in _repository.routes) {
+    if (candidate == null) return _routes.first;
+    for (final route in _routes) {
       if (route.name == candidate.name &&
           route.origin == candidate.origin &&
           route.destination == candidate.destination) {
         return route;
       }
     }
-    return _repository.routes.first;
+    return _routes.first;
   }
 
   DateTime get _deadlineDate {
@@ -130,7 +137,7 @@ class _LineArrivalsScreenState extends State<LineArrivalsScreen> {
             ),
             const SizedBox(height: 12),
             _TripForm(
-              routes: _repository.routes,
+              routes: _routes,
               selectedRoute: _route,
               onRouteChanged: (route) {
                 if (route != null) setState(() => _route = route);
