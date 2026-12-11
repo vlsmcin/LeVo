@@ -5,13 +5,13 @@ import 'package:latlong2/latlong.dart';
 import '../models/bus_route.dart';
 import '../models/bus_stop.dart';
 import '../models/simulated_bus.dart';
+import 'route_polyline_index.dart';
 
 /// Deterministic ETA calculator for bus stops in both Recife (bi-directional
 /// simulated routes) and Rio de Janeiro / Copacabana (one-way loop live GPS).
 ///
-/// Computes exact distance along the road-snapped polyline from each bus to the
-/// stop, divides by the route's medium urban speed, and accounts for current
-/// stop dwell and intermediate stop pauses — with zero randomness.
+/// Shares [RoutePolylineIndex] across stops and uses `O(1)` pre-snapped
+/// `bus.progress` lookups whenever a bus is already snapped to its route line.
 class ArrivalEtaCalculator {
   ArrivalEtaCalculator({
     this.defaultMediumSpeedMps = 6.2, // ~22.3 km/h urban bus medium speed
@@ -31,12 +31,10 @@ class ArrivalEtaCalculator {
   /// Turnaround pause at route terminals on bi-directional lines.
   final double terminalTurnaroundSeconds;
 
-  final Map<String, _PolylineMetrics> _metricsCache = {};
+  final Map<String, RoutePolylineIndex> _indexCache = {};
 
   /// Builds a soonest-first list of [StopBusArrival] for [stop] calculated
   /// strictly from the real/simulated [buses] currently on the map.
-  ///
-  /// Returns an empty list if no buses in [buses] serve [stop].
   List<StopBusArrival> calculateForStop({
     required BusStop stop,
     required List<SimulatedBus> buses,
@@ -53,7 +51,6 @@ class ArrivalEtaCalculator {
         .toList();
     if (servingBuses.isEmpty) return const [];
 
-    // Compute each route's medium cruising speed from moving vehicles on it.
     final mediumSpeedByRoute = <String, double>{};
     final speedsByRoute = <String, List<double>>{};
     for (final bus in buses) {
@@ -62,10 +59,7 @@ class ArrivalEtaCalculator {
       }
     }
     for (final entry in speedsByRoute.entries) {
-      final avg =
-          entry.value.reduce((a, b) => a + b) / entry.value.length;
-      // Blend live/simulated moving average with nominal urban medium speed and
-      // clamp to realistic commercial urban speeds (16.2–34.2 km/h).
+      final avg = entry.value.reduce((a, b) => a + b) / entry.value.length;
       final blended = (avg * 0.65 + defaultMediumSpeedMps * 0.35).clamp(
         4.5,
         9.5,
@@ -83,7 +77,9 @@ class ArrivalEtaCalculator {
         stopLocation: stop.location,
         mediumSpeedMps: routeMediumSpeed,
       );
-      final minutes = etaSeconds < 45 ? 0 : math.max(1, (etaSeconds / 60).round());
+      final minutes = etaSeconds < 45
+          ? 0
+          : math.max(1, (etaSeconds / 60).round());
 
       estimated.add((
         etaSeconds: etaSeconds,
@@ -104,8 +100,6 @@ class ArrivalEtaCalculator {
 
     estimated.sort((a, b) => a.etaSeconds.compareTo(b.etaSeconds));
 
-    // Keep up to [maxPerRoute] soonest buses per serving route so shared stops
-    // remain concise and readable.
     final keptPerRoute = <String, int>{};
     final result = <StopBusArrival>[];
     for (final item in estimated) {
@@ -138,21 +132,13 @@ class ArrivalEtaCalculator {
       return directMeters / speedMps + bus.dwellRemainingSeconds;
     }
 
-    final metrics = _metricsFor(route);
-    if (metrics.totalMeters <= 0) {
+    final index = _indexFor(route);
+    if (index.totalMeters <= 0) {
       return bus.dwellRemainingSeconds;
     }
 
-    final stopMeters = metrics.projectMeters(stopLocation);
-    final double busMeters;
-    if (route.isOneWayLoop) {
-      busMeters = metrics.projectMeters(
-        bus.position,
-        preferredBearingDegrees: bus.bearingDegrees,
-      );
-    } else {
-      busMeters = (bus.progress.clamp(0.0, 1.0)) * metrics.totalMeters;
-    }
+    final stopMeters = index.snap(stopLocation).arcMeters;
+    final busMeters = _resolveBusArcMeters(index, route, bus);
 
     final double remainingMeters;
     int intermediateStops = 0;
@@ -161,37 +147,35 @@ class ArrivalEtaCalculator {
     if (route.isOneWayLoop) {
       if (busMeters <= stopMeters + 25.0) {
         remainingMeters = math.max(0.0, stopMeters - busMeters);
-        intermediateStops = metrics.countStopsBetween(busMeters, stopMeters);
+        intermediateStops = index.countStopsBetween(busMeters, stopMeters);
       } else {
-        remainingMeters = (metrics.totalMeters - busMeters) + stopMeters;
+        remainingMeters = (index.totalMeters - busMeters) + stopMeters;
         intermediateStops =
-            metrics.countStopsBetween(busMeters, metrics.totalMeters) +
-            metrics.countStopsBetween(0.0, stopMeters);
+            index.countStopsBetween(busMeters, index.totalMeters) +
+            index.countStopsBetween(0.0, stopMeters);
       }
     } else if (bus.direction >= 0) {
       if (busMeters <= stopMeters + 25.0) {
         remainingMeters = math.max(0.0, stopMeters - busMeters);
-        intermediateStops = metrics.countStopsBetween(busMeters, stopMeters);
+        intermediateStops = index.countStopsBetween(busMeters, stopMeters);
       } else {
-        // Bus already passed outbound; travels to far terminal and returns.
         remainingMeters =
-            (metrics.totalMeters - busMeters) +
-            (metrics.totalMeters - stopMeters);
+            (index.totalMeters - busMeters) +
+            (index.totalMeters - stopMeters);
         intermediateStops =
-            metrics.countStopsBetween(busMeters, metrics.totalMeters) +
-            metrics.countStopsBetween(stopMeters, metrics.totalMeters);
+            index.countStopsBetween(busMeters, index.totalMeters) +
+            index.countStopsBetween(stopMeters, index.totalMeters);
         turnaroundPenalty = terminalTurnaroundSeconds;
       }
     } else {
       if (busMeters >= stopMeters - 25.0) {
         remainingMeters = math.max(0.0, busMeters - stopMeters);
-        intermediateStops = metrics.countStopsBetween(stopMeters, busMeters);
+        intermediateStops = index.countStopsBetween(stopMeters, busMeters);
       } else {
-        // Bus already passed inbound; travels to origin terminal and returns.
         remainingMeters = busMeters + stopMeters;
         intermediateStops =
-            metrics.countStopsBetween(0.0, busMeters) +
-            metrics.countStopsBetween(0.0, stopMeters);
+            index.countStopsBetween(0.0, busMeters) +
+            index.countStopsBetween(0.0, stopMeters);
         turnaroundPenalty = terminalTurnaroundSeconds;
       }
     }
@@ -209,145 +193,41 @@ class ArrivalEtaCalculator {
     return travelSeconds + currentDwell + stopsPenalty + turnaroundPenalty;
   }
 
-  _PolylineMetrics _metricsFor(BusRoute route) {
+  double _resolveBusArcMeters(
+    RoutePolylineIndex index,
+    BusRoute route,
+    SimulatedBus bus,
+  ) {
+    final candidateMeters =
+        (bus.progress.clamp(0.0, 1.0)) * index.totalMeters;
+    if (!route.isOneWayLoop) {
+      return candidateMeters;
+    }
+
+    // O(1) fast path when bus.progress was already computed from RoutePolylineIndex.
+    final sampled = index.sampleMeters(candidateMeters, wrapLoop: true).position;
+    final dLat = (sampled.latitude - bus.position.latitude).abs();
+    final dLng = (sampled.longitude - bus.position.longitude).abs();
+    if (dLat < 0.00015 && dLng < 0.00015) {
+      return candidateMeters;
+    }
+
+    // Fallback for synthetic test vehicles constructed with arbitrary progress.
+    return index
+        .snap(
+          bus.position,
+          bearingDegrees: bus.bearingDegrees,
+          sentido: bus.direction < 0 ? 'volta' : 'ida',
+          isOneWayLoop: true,
+        )
+        .arcMeters;
+  }
+
+  RoutePolylineIndex _indexFor(BusRoute route) {
     final key = '${route.code}_${route.path.length}_${route.path.first}';
-    return _metricsCache.putIfAbsent(
+    return _indexCache.putIfAbsent(
       key,
-      () => _PolylineMetrics.fromRoute(route, _distance),
+      () => RoutePolylineIndex.fromRoute(route),
     );
-  }
-}
-
-class _PolylineMetrics {
-  _PolylineMetrics({
-    required this.points,
-    required this.cumulativeMeters,
-    required this.segmentBearings,
-    required this.totalMeters,
-    required this.stopMeters,
-  });
-
-  factory _PolylineMetrics.fromRoute(BusRoute route, Distance distance) {
-    final points = route.path;
-    final cumulative = <double>[0.0];
-    final bearings = <double>[];
-    var total = 0.0;
-
-    for (var i = 1; i < points.length; i++) {
-      total += distance.as(LengthUnit.Meter, points[i - 1], points[i]);
-      cumulative.add(total);
-      bearings.add(_bearingDegrees(points[i - 1], points[i]));
-    }
-
-    final base = _PolylineMetrics(
-      points: points,
-      cumulativeMeters: cumulative,
-      segmentBearings: bearings,
-      totalMeters: total,
-      stopMeters: const [],
-    );
-
-    final stops = <double>[];
-    for (final stopLoc in route.stopLocations) {
-      stops.add(base.projectMeters(stopLoc));
-    }
-    stops.sort();
-
-    return _PolylineMetrics(
-      points: points,
-      cumulativeMeters: cumulative,
-      segmentBearings: bearings,
-      totalMeters: total,
-      stopMeters: stops,
-    );
-  }
-
-  final List<LatLng> points;
-  final List<double> cumulativeMeters;
-  final List<double> segmentBearings;
-  final double totalMeters;
-  final List<double> stopMeters;
-
-  double projectMeters(LatLng target, {double? preferredBearingDegrees}) {
-    if (points.length < 2 || totalMeters <= 0) return 0.0;
-
-    var bestDistSq = double.infinity;
-    var bestMeters = 0.0;
-    var bestAlignedDistSq = double.infinity;
-    var bestAlignedMeters = 0.0;
-    var hasAligned = false;
-
-    for (var i = 0; i < points.length - 1; i++) {
-      final a = points[i];
-      final b = points[i + 1];
-      final abLat = b.latitude - a.latitude;
-      final abLng = b.longitude - a.longitude;
-      final lenSq = abLat * abLat + abLng * abLng;
-      final t = lenSq > 0
-          ? (((target.latitude - a.latitude) * abLat +
-                        (target.longitude - a.longitude) * abLng) /
-                    lenSq)
-                .clamp(0.0, 1.0)
-          : 0.0;
-
-      final projLat = a.latitude + abLat * t;
-      final projLng = a.longitude + abLng * t;
-      final dLat = target.latitude - projLat;
-      final dLng = target.longitude - projLng;
-      final distSq = dLat * dLat + dLng * dLng;
-      final segMeters =
-          cumulativeMeters[i] +
-          (cumulativeMeters[i + 1] - cumulativeMeters[i]) * t;
-
-      if (distSq < bestDistSq) {
-        bestDistSq = distSq;
-        bestMeters = segMeters;
-      }
-
-      if (preferredBearingDegrees != null) {
-        final angleDiff = _angularDifference(
-          preferredBearingDegrees,
-          segmentBearings[i],
-        );
-        // Prefer road segments aligned with the vehicle's heading (crucial on
-        // Copacabana's parallel one-way avenues) within ~250m (~0.0023 deg).
-        if (angleDiff <= 95.0 && distSq < 0.0023 * 0.0023) {
-          if (distSq < bestAlignedDistSq) {
-            bestAlignedDistSq = distSq;
-            bestAlignedMeters = segMeters;
-            hasAligned = true;
-          }
-        }
-      }
-    }
-
-    return (hasAligned ? bestAlignedMeters : bestMeters).clamp(
-      0.0,
-      totalMeters,
-    );
-  }
-
-  int countStopsBetween(double startMeters, double endMeters) {
-    if (endMeters <= startMeters + 40.0 || stopMeters.isEmpty) return 0;
-    var count = 0;
-    for (final s in stopMeters) {
-      if (s > startMeters + 40.0 && s < endMeters - 40.0) {
-        count++;
-      }
-    }
-    return count;
-  }
-
-  static double _bearingDegrees(LatLng from, LatLng to) {
-    final dLat = to.latitude - from.latitude;
-    final dLng = to.longitude - from.longitude;
-    if (dLat == 0 && dLng == 0) return 0;
-    final radians = math.atan2(dLng, dLat);
-    return (radians * 180 / math.pi + 360) % 360;
-  }
-
-  static double _angularDifference(double a, double b) {
-    final diff = ((a - b).abs()) % 360.0;
-    return diff > 180.0 ? 360.0 - diff : diff;
   }
 }
