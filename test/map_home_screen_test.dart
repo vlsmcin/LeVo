@@ -2,9 +2,12 @@ import 'package:deslota/data/bus_stop_repository.dart';
 import 'package:deslota/data/mock_bus_repository.dart';
 import 'package:deslota/models/bus_route.dart';
 import 'package:deslota/models/bus_stop.dart';
+import 'package:deslota/models/city_mode.dart';
 import 'package:deslota/screens/map_home_screen.dart';
+import 'package:deslota/services/bus_fleet_controller.dart';
 import 'package:deslota/services/bus_simulation_controller.dart';
 import 'package:deslota/services/location_service.dart';
+import 'package:deslota/services/rio_smtr_bus_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,15 +62,48 @@ class _FakeBusStopRepository extends BusStopRepository {
   }
 }
 
+class _FakeRioSmtrService extends RioSmtrBusService {
+  _FakeRioSmtrService();
+
+  @override
+  Future<List<RioLiveVehicle>> fetchVehicles({
+    required List<String> serviceCodes,
+    bool filterToCopacabana = true,
+  }) async => [
+    RioLiveVehicle(
+      idVeiculo: 'B31084',
+      servico: '483',
+      sentido: 'volta',
+      position: const LatLng(-22.9716, -43.1862),
+      speedKmh: 22.0,
+      bearingDegrees: 50,
+      timestamp: DateTime.now().toUtc(),
+    ),
+    RioLiveVehicle(
+      idVeiculo: 'B71007',
+      servico: '456',
+      sentido: 'ida',
+      position: const LatLng(-22.9722, -43.1892),
+      speedKmh: 0.0,
+      bearingDegrees: 205,
+      timestamp: DateTime.now().toUtc(),
+    ),
+  ];
+}
+
 void main() {
   Widget buildTestApp({
-    BusSimulationController? simulationController,
+    TransitCity initialCity = TransitCity.recife,
+    BusFleetController? simulationController,
+    RioSmtrBusService? rioSmtrService,
     bool enableLiveSimulation = false,
   }) => MaterialApp(
     home: MapHomeScreen(
+      initialCity: initialCity,
       repository: _FakeBusStopRepository(),
       locationService: const _FakeLocationService(),
       simulationController: simulationController,
+      rioSmtrService: rioSmtrService,
       enableNetworkTiles: false,
       enableLiveSimulation: enableLiveSimulation,
     ),
@@ -223,5 +259,57 @@ void main() {
       ),
     );
     expect(busIconAfter.color, equals(Occupancy.light.color));
+  });
+
+  testWidgets('switches between Recife simulated and Rio Copacabana live GPS', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      buildTestApp(
+        initialCity: TransitCity.recife,
+        rioSmtrService: _FakeRioSmtrService(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Starts in Recife simulated mode.
+    expect(find.text('Simulado · 8 ônibus'), findsOneWidget);
+
+    // Switch to Rio · Copacabana live GPS mode.
+    await tester.tap(find.byKey(const Key('city_tab_rio')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ao vivo · 2 ônibus'), findsOneWidget);
+    final bus483Finder = find.byKey(const ValueKey('bus_marker_483_B31084'));
+    expect(bus483Finder, findsOneWidget);
+    expect(
+      find.descendant(of: bus483Finder, matching: find.text('483')),
+      findsOneWidget,
+    );
+
+    // Tapping a live Rio bus opens BusDetailsScreen and preserves user report.
+    await tester.tap(bus483Finder);
+    await tester.pumpAndSettle();
+    expect(find.text('Detalhes do ônibus'), findsOneWidget);
+    expect(find.text('LINHA 483'), findsOneWidget);
+
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), '12');
+    await tester.ensureVisible(find.text('Enviar'));
+    await tester.tap(find.text('Enviar'));
+    await tester.pumpAndSettle();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: bus483Finder, matching: find.text('12')),
+      findsOneWidget,
+    );
+
+    // Switch back to Recife simulated mode.
+    await tester.tap(find.byKey(const Key('city_tab_recife')));
+    await tester.pumpAndSettle();
+    expect(find.text('Simulado · 8 ônibus'), findsOneWidget);
   });
 }
