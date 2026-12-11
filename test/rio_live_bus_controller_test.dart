@@ -2,6 +2,7 @@ import 'package:deslota/data/mock_bus_repository.dart';
 import 'package:deslota/models/city_mode.dart';
 import 'package:deslota/services/rio_live_bus_controller.dart';
 import 'package:deslota/services/rio_smtr_bus_service.dart';
+import 'package:deslota/services/route_polyline_index.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -27,34 +28,31 @@ class _FakeRioSmtrService extends RioSmtrBusService {
 }
 
 void main() {
+  final routes = const MockBusRepository(
+    city: TransitCity.rioCopacabana,
+  ).routes;
+  final index483 = RoutePolylineIndex.fromRoute(routes.first);
+
   group('RioLiveBusController', () {
     test(
-      'populates live vehicles, glides smoothly between fixes, preserves user reports, and handles offline errors',
+      'snaps off-line GPS pings onto route polyline and rejects severe outlier spikes',
       () async {
-        final routes = const MockBusRepository(
-          city: TransitCity.rioCopacabana,
-        ).routes;
+        final t0 = DateTime.utc(2026, 12, 11, 20, 0, 0);
+        // Raw GPS ~110 m off Av. N. Sra. de Copacabana (over beach blocks).
+        const offLinePing = LatLng(-22.9722, -43.1856);
+        // Severe corrupted spike ~900 m out into the Atlantic Ocean.
+        const oceanSpike = LatLng(-22.9765, -43.1770);
 
-        final now = DateTime.utc(2026, 12, 9, 1, 22, 0);
         final fakeService = _FakeRioSmtrService([
           [
             RioLiveVehicle(
               idVeiculo: 'B31084',
               servico: '483',
               sentido: 'volta',
-              position: const LatLng(-22.9720, -43.1870),
+              position: offLinePing,
               speedKmh: 0.0,
               bearingDegrees: 45,
-              timestamp: now.subtract(const Duration(seconds: 10)),
-            ),
-            RioLiveVehicle(
-              idVeiculo: 'B71007',
-              servico: '456',
-              sentido: 'ida',
-              position: const LatLng(-22.9718, -43.1898),
-              speedKmh: 28.0,
-              bearingDegrees: 200,
-              timestamp: now.subtract(const Duration(seconds: 12)),
+              timestamp: t0,
             ),
           ],
           [
@@ -62,19 +60,81 @@ void main() {
               idVeiculo: 'B31084',
               servico: '483',
               sentido: 'volta',
-              position: const LatLng(-22.9700, -43.1850),
+              position: oceanSpike,
               speedKmh: 25.0,
-              bearingDegrees: 48,
+              bearingDegrees: 45,
+              timestamp: t0.add(const Duration(seconds: 15)),
+            ),
+          ],
+        ]);
+
+        final controller = RioLiveBusController(
+          routes: routes,
+          smtrService: fakeService,
+          maxSnapDistanceMeters: 450.0,
+          clock: () => t0,
+        );
+        addTearDown(controller.dispose);
+
+        await controller.refreshNow();
+        final snappedBus = controller.buses.single;
+
+        // Must be snapped strictly onto Linha 483 (< 1 m perpendicular error).
+        final distToLine = index483
+            .snap(snappedBus.position)
+            .perpendicularDistanceMeters;
+        expect(distToLine, lessThan(1.0));
+        final validSnappedPos = snappedBus.position;
+
+        // Next poll sends a 900 m ocean glitch -> guardrail keeps bus on its prior track.
+        await controller.refreshNow();
+        expect(controller.buses.single.position, equals(validSnappedPos));
+      },
+    );
+
+    test(
+      'smart-walks moving buses along polyline between polls, caps at horizon, and reconciles cleanly',
+      () async {
+        var now = DateTime.utc(2026, 12, 11, 20, 10, 0);
+        // Start on Rua Barata Ribeiro southbound (ida, ~Siqueira Campos).
+        final startSample = index483.sampleMeters(2200, wrapLoop: true);
+        // Second API fix 15s later is 140 m further down Barata Ribeiro.
+        final aheadSample = index483.sampleMeters(2340, wrapLoop: true);
+        // Third API fix reports bus stopped slightly behind smart-walk (red light).
+        final slightBehindSample = index483.sampleMeters(2360, wrapLoop: true);
+
+        final fakeService = _FakeRioSmtrService([
+          [
+            RioLiveVehicle(
+              idVeiculo: 'B31020',
+              servico: '483',
+              sentido: 'ida',
+              position: startSample.position,
+              speedKmh: 25.0, // ~6.94 m/s -> damped walk ~5.9 m/s
+              bearingDegrees: startSample.bearingDegrees,
               timestamp: now,
             ),
+          ],
+          [
             RioLiveVehicle(
-              idVeiculo: 'B71007',
-              servico: '456',
+              idVeiculo: 'B31020',
+              servico: '483',
               sentido: 'ida',
-              position: const LatLng(-22.9740, -43.1912),
-              speedKmh: 30.0,
-              bearingDegrees: 198,
-              timestamp: now,
+              position: aheadSample.position,
+              speedKmh: 28.0,
+              bearingDegrees: aheadSample.bearingDegrees,
+              timestamp: now.add(const Duration(seconds: 15)),
+            ),
+          ],
+          [
+            RioLiveVehicle(
+              idVeiculo: 'B31020',
+              servico: '483',
+              sentido: 'ida',
+              position: slightBehindSample.position,
+              speedKmh: 0.0,
+              bearingDegrees: slightBehindSample.bearingDegrees,
+              timestamp: now.add(const Duration(seconds: 30)),
             ),
           ],
         ]);
@@ -83,51 +143,67 @@ void main() {
           routes: routes,
           smtrService: fakeService,
           glideDuration: const Duration(seconds: 2),
+          maxWalkAheadMeters: 80.0,
           clock: () => now,
         );
         addTearDown(controller.dispose);
 
         await controller.refreshNow();
+        final p0 = controller.buses.single.progress;
 
-        expect(controller.buses, hasLength(2));
-        final bus483 = controller.buses.firstWhere(
-          (b) => b.busNumber == 'B31084',
-        );
-        expect(bus483.route.code, equals('483'));
-        expect(bus483.isStopped, isTrue); // speedKmh == 0.0
-        expect(controller.statusNotice, isNull);
-
-        // User submits passenger report on live vehicle.
-        controller.reportPassengers(bus483.id, 21);
+        // Without any new poll, bus smart-walks forward along the curved polyline.
+        controller.advanceAnimation(const Duration(seconds: 5));
+        final walkedBus = controller.buses.single;
+        expect(walkedBus.progress, greaterThan(p0));
         expect(
-          controller.buses
-              .firstWhere((b) => b.id == bus483.id)
-              .passengers,
-          equals(21),
+          index483.snap(walkedBus.position).perpendicularDistanceMeters,
+          lessThan(1.0),
         );
 
-        // Second live poll moves B31084 north; glide starts from old position.
+        // Advancing way past horizon (40s without fresh poll) stops coasting at maxWalkAheadMeters (80 m).
+        controller.advanceAnimation(const Duration(seconds: 40));
+        final cappedMeters =
+            controller.buses.single.progress * index483.totalMeters;
+        expect(cappedMeters, closeTo(2280.0, 2.5));
+        final posAtHorizon = controller.buses.single.position;
+        controller.advanceAnimation(const Duration(seconds: 5));
+        expect(controller.buses.single.position, equals(posAtHorizon));
+
+        // User submits passenger report; must survive subsequent live polls.
+        controller.reportPassengers(controller.buses.single.id, 18);
+        expect(controller.buses.single.passengers, equals(18));
+
+        // Poll #2 arrives further ahead (2340 m) -> bus smoothly catches up and keeps walking.
+        now = now.add(const Duration(seconds: 15));
         await controller.refreshNow();
-        final midCheck0 = controller.buses.firstWhere((b) => b.id == bus483.id);
-        expect(midCheck0.passengers, equals(21)); // User report preserved!
-        expect(midCheck0.isStopped, isFalse);
-        expect(midCheck0.position.latitude, closeTo(-22.9720, 1e-6));
+        final beforeCatchup =
+            controller.buses.single.progress * index483.totalMeters;
+        controller.advanceAnimation(const Duration(seconds: 2));
+        final afterCatchup =
+            controller.buses.single.progress * index483.totalMeters;
+        expect(afterCatchup, greaterThan(beforeCatchup));
+        expect(controller.buses.single.passengers, equals(18));
 
-        // Halfway through 2s glide: position is strictly between old and new fix.
-        controller.advanceAnimation(const Duration(seconds: 1));
-        final midGlide = controller.buses.firstWhere((b) => b.id == bus483.id);
-        expect(midGlide.position.latitude, greaterThan(-22.9720));
-        expect(midGlide.position.latitude, lessThan(-22.9700));
+        // Advance another 8s so smart-walk slightly overshoots 2360 m (reaches ~2390+ m).
+        controller.advanceAnimation(const Duration(seconds: 8));
+        final overshotMeters =
+            controller.buses.single.progress * index483.totalMeters;
+        expect(overshotMeters, greaterThan(2365.0));
 
-        // After full glide, bus arrives at the exact new GPS coordinate.
-        controller.advanceAnimation(const Duration(seconds: 1));
-        final endGlide = controller.buses.firstWhere((b) => b.id == bus483.id);
-        expect(endGlide.position.latitude, closeTo(-22.9700, 1e-6));
+        // Poll #3 reports bus stopped at 2360 m (-30 m slight overshoot) ->
+        // must pause in place on one-way avenue, NEVER slide backwards!
+        now = now.add(const Duration(seconds: 15));
+        await controller.refreshNow();
+        controller.advanceAnimation(const Duration(seconds: 2));
+        final heldMeters =
+            controller.buses.single.progress * index483.totalMeters;
+        expect(heldMeters, closeTo(overshotMeters, 0.5));
+        expect(controller.buses.single.isStopped, isTrue);
 
-        // Offline error retains last known buses and exposes statusNotice.
+        // Offline error retains last known buses and sets statusNotice.
         fakeService.shouldThrow = true;
         await controller.refreshNow();
-        expect(controller.buses, hasLength(2));
+        expect(controller.buses, hasLength(1));
         expect(controller.statusNotice, isNotNull);
       },
     );
