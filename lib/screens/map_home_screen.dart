@@ -6,10 +6,12 @@ import 'package:latlong2/latlong.dart';
 
 import '../data/bus_stop_repository.dart';
 import '../data/mock_bus_repository.dart';
+import '../data/recife_route_paths.dart';
 import '../models/bus_route.dart';
 import '../models/bus_stop.dart';
 import '../models/city_mode.dart';
 import '../models/simulated_bus.dart';
+import '../services/arrival_eta_calculator.dart';
 import '../services/bus_fleet_controller.dart';
 import '../services/bus_simulation_controller.dart';
 import '../services/location_service.dart';
@@ -54,6 +56,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   late BusFleetController _fleetController;
   late bool _ownsFleetController;
   final MapController _mapController = MapController();
+  final ArrivalEtaCalculator _etaCalculator = ArrivalEtaCalculator();
   final LayerHitNotifier<String> _polylineHitNotifier = ValueNotifier(null);
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
@@ -509,6 +512,13 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                 ),
                 MarkerLayer(
                   markers: [
+                    if (_activeCity == TransitCity.recife)
+                      const Marker(
+                        point: RecifeRoutePaths.nerdBuildingLocation,
+                        width: 96,
+                        height: 28,
+                        child: _LandmarkBadge(label: 'NERD · Porto Digital'),
+                      ),
                     if (_userLocation != null)
                       Marker(
                         point: _userLocation!,
@@ -646,17 +656,37 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                   switchOutCurve: Curves.easeInCubic,
                   child: _selectedStop == null
                       ? const SizedBox.shrink()
-                      : StopDetailsSheet(
+                      : ListenableBuilder(
                           key: ValueKey('stop_sheet_${_selectedStop!.id}'),
-                          stop: _selectedStop!,
-                          activeRouteFilter: _activeRouteFilter,
-                          updatedAt: _updatedAt,
-                          distanceLabel: _distanceLabelForStop(_selectedStop!),
-                          onRefresh: () => _loadStops(incrementSeed: true),
-                          onClose: () => setState(() => _selectedStop = null),
-                          onOpenBusDetails: _openBusDetails,
-                          onOpenLineArrivals: (stop, route) =>
-                              _openLineArrivals(route, stopName: stop.name),
+                          listenable: _fleetController,
+                          builder: (_, _) {
+                            final calculated = _etaCalculator.calculateForStop(
+                              stop: _selectedStop!,
+                              buses: _fleetController.buses,
+                            );
+                            return StopDetailsSheet(
+                              stop: _selectedStop!,
+                              calculatedArrivals: calculated,
+                              isLiveGps: _fleetController.isLiveGps,
+                              activeRouteFilter: _activeRouteFilter,
+                              updatedAt:
+                                  _fleetController.lastSyncAt ?? DateTime.now(),
+                              distanceLabel: _distanceLabelForStop(
+                                _selectedStop!,
+                              ),
+                              onRefresh: () {
+                                if (_fleetController.isLiveGps) {
+                                  unawaited(_fleetController.refreshNow());
+                                }
+                                _loadStops(incrementSeed: true);
+                              },
+                              onClose: () =>
+                                  setState(() => _selectedStop = null),
+                              onOpenBusDetails: _openBusDetails,
+                              onOpenLineArrivals: (stop, route) =>
+                                  _openLineArrivals(route, stopName: stop.name),
+                            );
+                          },
                         ),
                 ),
               ],
@@ -723,6 +753,56 @@ class _BusStopPin extends StatelessWidget {
                 ),
               )
             : null,
+      ),
+    ),
+  );
+}
+
+class _LandmarkBadge extends StatelessWidget {
+  const _LandmarkBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: IgnorePointer(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        decoration: BoxDecoration(
+          color: const Color(0xff162f52),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white, width: 1.5),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x330f2948),
+              blurRadius: 6,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.business_rounded,
+                color: Color(0xfff58a1f),
+                size: 11,
+              ),
+              const SizedBox(width: 3),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  height: 1.0,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     ),
   );

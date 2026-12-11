@@ -166,30 +166,20 @@ class BusStopRepository {
       final takeCount = arrivalsPerRoute.clamp(1, route.arrivals.length);
 
       for (var slot = 0; slot < takeCount; slot++) {
-        final arrivalIndex =
-            (hash + routeIdx + slot + seed) % route.arrivals.length;
-        final baseArrival = route.arrivals[arrivalIndex];
-        final minuteOffset = ((hash + routeIdx * 3 + seed) % 4) + slot * 9;
-        final passengerDelta =
-            ((hash + routeIdx * 7 + slot * 5 + seed * 3) % 7) - 3;
-        final adjustedPassengers = (baseArrival.passengers + passengerDelta)
-            .clamp(6, baseArrival.capacity + 12);
-        final adjustedMinutes = (baseArrival.minutesFromNow + minuteOffset)
-            .clamp(1, 55);
-
+        final baseArrival = route.arrivals[slot];
         arrivals.add(
           StopBusArrival(
             route: route,
             arrival: BusArrival(
-              minutesFromNow: adjustedMinutes,
+              minutesFromNow: baseArrival.minutesFromNow,
               occupancy: occupancyFromCount(
-                adjustedPassengers,
+                baseArrival.passengers,
                 baseArrival.capacity,
               ),
               updated: baseArrival.updated,
               busName: baseArrival.busName,
               busNumber: baseArrival.busNumber,
-              passengers: adjustedPassengers,
+              passengers: baseArrival.passengers,
               capacity: baseArrival.capacity,
             ),
           ),
