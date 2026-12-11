@@ -65,6 +65,7 @@ class BusRoute {
     this.color = const Color(0xff2563eb),
     this.path = const [],
     this.stopLocations = const [],
+    this.isOneWayLoop = false,
   });
 
   final String name;
@@ -75,6 +76,11 @@ class BusRoute {
   final Color color;
   final List<LatLng> path;
   final List<LatLng> stopLocations;
+
+  /// Whether vehicles traverse [path] as a one-way loop (e.g. Copacabana's
+  /// Barata Ribeiro -> General Osório -> Av. N. Sra. de Copacabana circulation)
+  /// instead of ping-ponging back and forth between terminals.
+  final bool isOneWayLoop;
 
   bool get hasPath => path.length >= 2;
 

@@ -14,6 +14,8 @@ class StopDetailsSheet extends StatelessWidget {
     required this.onClose,
     required this.onOpenBusDetails,
     required this.onOpenLineArrivals,
+    this.calculatedArrivals,
+    this.isLiveGps = false,
   });
 
   final BusStop stop;
@@ -24,9 +26,15 @@ class StopDetailsSheet extends StatelessWidget {
   final VoidCallback onClose;
   final void Function(BusStop stop, StopBusArrival busArrival) onOpenBusDetails;
   final void Function(BusStop stop, BusRoute route) onOpenLineArrivals;
+  final List<StopBusArrival>? calculatedArrivals;
+  final bool isLiveGps;
 
   @override
   Widget build(BuildContext context) {
+    final displayedBuses =
+        (calculatedArrivals != null && calculatedArrivals!.isNotEmpty)
+        ? calculatedArrivals!
+        : stop.nextBuses;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.50;
     return Material(
       color: Colors.white,
@@ -128,9 +136,9 @@ class StopDetailsSheet extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      const Row(
+                      Row(
                         children: [
-                          Text(
+                          const Text(
                             'Próximos ônibus nesta parada',
                             style: TextStyle(
                               color: Color(0xff162f52),
@@ -138,10 +146,12 @@ class StopDetailsSheet extends StatelessWidget {
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          Spacer(),
+                          const Spacer(),
                           Text(
-                            'Lotação simulada',
-                            style: TextStyle(
+                            isLiveGps
+                                ? 'ETA por GPS · vel. média'
+                                : 'ETA por vel. média',
+                            style: const TextStyle(
                               color: Color(0xff6b7c93),
                               fontSize: 11,
                             ),
@@ -156,10 +166,10 @@ class StopDetailsSheet extends StatelessWidget {
                   child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
                     shrinkWrap: true,
-                    itemCount: stop.nextBuses.length,
+                    itemCount: displayedBuses.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
-                      final bus = stop.nextBuses[index];
+                      final bus = displayedBuses[index];
                       final isHighlighted =
                           activeRouteFilter != null &&
                           bus.route.name == activeRouteFilter!.name &&
@@ -274,9 +284,13 @@ class _StopBusCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      'em ${arrival.minutesFromNow} min',
-                      style: const TextStyle(
-                        color: Color(0xff162f52),
+                      arrival.minutesFromNow == 0
+                          ? 'agora'
+                          : 'em ${arrival.minutesFromNow} min',
+                      style: TextStyle(
+                        color: arrival.minutesFromNow == 0
+                            ? const Color(0xff059669)
+                            : const Color(0xff162f52),
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
                       ),

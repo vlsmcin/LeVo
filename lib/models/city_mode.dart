@@ -29,7 +29,7 @@ extension TransitCityDetails on TransitCity {
   };
 
   double get defaultZoom => switch (this) {
-    TransitCity.recife => 14.5,
+    TransitCity.recife => 15.2,
     TransitCity.rioCopacabana => 14.8,
   };
 }

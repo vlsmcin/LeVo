@@ -16,8 +16,8 @@ class LocationResult {
 class LocationService {
   const LocationService();
 
-  /// Default fallback: Av. Conde da Boa Vista / Centro, Recife (PE).
-  static const LatLng recifeCenter = LatLng(-8.0578, -34.8829);
+  /// Default fallback: Porto Digital / NERD Building, Bairro do Recife (PE).
+  static const LatLng recifeCenter = LatLng(-8.0632, -34.8734);
 
   static const Distance _distance = Distance();
 
