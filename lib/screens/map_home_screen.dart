@@ -49,7 +49,14 @@ class MapHomeScreen extends StatefulWidget {
   State<MapHomeScreen> createState() => _MapHomeScreenState();
 }
 
-class _MapHomeScreenState extends State<MapHomeScreen> {
+typedef _FleetStatusSummary = ({
+  int busCount,
+  bool isLoadingLive,
+  String? statusNotice,
+});
+
+class _MapHomeScreenState extends State<MapHomeScreen>
+    with WidgetsBindingObserver {
   late TransitCity _activeCity;
   late BusStopRepository _repository;
   late final LocationService _locationService;
@@ -58,6 +65,9 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   final MapController _mapController = MapController();
   final ArrivalEtaCalculator _etaCalculator = ArrivalEtaCalculator();
   final LayerHitNotifier<String> _polylineHitNotifier = ValueNotifier(null);
+  final ValueNotifier<_FleetStatusSummary> _fleetStatusNotifier = ValueNotifier(
+    (busCount: 0, isLoadingLive: false, statusNotice: null),
+  );
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
 
@@ -75,6 +85,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _activeCity = widget.initialCity;
     _mapCenter = _activeCity.defaultCenter;
     _locationService = widget.locationService ?? const LocationService();
@@ -87,6 +98,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     _fleetController =
         widget.simulationController ??
         _createFleetControllerFor(_activeCity, _repository.routes);
+    _attachFleetStatusListener(_fleetController);
     if (widget.enableLiveSimulation) {
       _fleetController.start();
     } else if (_activeCity.isLiveGps && widget.simulationController == null) {
@@ -94,6 +106,38 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     }
     _searchFocusNode.addListener(_handleSearchFocus);
     _initializeLocationAndStops();
+  }
+
+  void _syncFleetStatus() {
+    _fleetStatusNotifier.value = (
+      busCount: _fleetController.buses.length,
+      isLoadingLive: _fleetController.isLoadingLive,
+      statusNotice: _fleetController.statusNotice,
+    );
+  }
+
+  void _attachFleetStatusListener(BusFleetController controller) {
+    controller.addListener(_syncFleetStatus);
+    _fleetStatusNotifier.value = (
+      busCount: controller.buses.length,
+      isLoadingLive: controller.isLoadingLive,
+      statusNotice: controller.statusNotice,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!widget.enableLiveSimulation) return;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _fleetController.start();
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        _fleetController.stop();
+      case AppLifecycleState.inactive:
+        break;
+    }
   }
 
   BusFleetController _createFleetControllerFor(
@@ -109,9 +153,12 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _fleetController.removeListener(_syncFleetStatus);
     if (_ownsFleetController) {
       _fleetController.dispose();
     }
+    _fleetStatusNotifier.dispose();
     _polylineHitNotifier.dispose();
     _searchFocusNode.removeListener(_handleSearchFocus);
     _searchFocusNode.dispose();
@@ -159,6 +206,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     if (targetCity == _activeCity) return;
     _dismissSearch();
 
+    _fleetController.removeListener(_syncFleetStatus);
     if (_ownsFleetController) {
       _fleetController.dispose();
     }
@@ -186,6 +234,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
       _searchController.clear();
       _mapCenter = nextCenter;
     });
+    _attachFleetStatusListener(nextController);
 
     if (widget.enableLiveSimulation) {
       nextController.start();
@@ -541,10 +590,12 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                       ),
                   ],
                 ),
-                ListenableBuilder(
-                  listenable: _fleetController,
-                  builder: (_, _) => MarkerLayer(
-                    markers: _buildBusMarkers(_fleetController.buses),
+                RepaintBoundary(
+                  child: ListenableBuilder(
+                    listenable: _fleetController,
+                    builder: (_, _) => MarkerLayer(
+                      markers: _buildBusMarkers(_fleetController.buses),
+                    ),
                   ),
                 ),
               ],
@@ -587,13 +638,13 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                     ),
                     if (!_isSearchOpen) ...[
                       const SizedBox(height: 8),
-                      ListenableBuilder(
-                        listenable: _fleetController,
-                        builder: (_, _) => CitySwitcherPill(
+                      ValueListenableBuilder<_FleetStatusSummary>(
+                        valueListenable: _fleetStatusNotifier,
+                        builder: (_, status, _) => CitySwitcherPill(
                           activeCity: _activeCity,
-                          busCount: _fleetController.buses.length,
-                          isLoadingLive: _fleetController.isLoadingLive,
-                          statusNotice: _fleetController.statusNotice,
+                          busCount: status.busCount,
+                          isLoadingLive: status.isLoadingLive,
+                          statusNotice: status.statusNotice,
                           onCityChanged: _switchCity,
                           onRefreshLive: () =>
                               unawaited(_fleetController.refreshNow()),
