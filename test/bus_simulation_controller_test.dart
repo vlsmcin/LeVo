@@ -1,4 +1,5 @@
 import 'package:deslota/data/mock_bus_repository.dart';
+import 'package:deslota/data/recife_route_paths.dart';
 import 'package:deslota/models/bus_route.dart';
 import 'package:deslota/services/bus_simulation_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,17 +7,29 @@ import 'package:latlong2/latlong.dart';
 
 void main() {
   group('BusSimulationController', () {
-    test('initializes buses for the 2 curated Recife routes', () {
+    test('initializes buses for the 2 curated Porto Digital Recife routes', () {
       const repo = MockBusRepository();
       final controller = BusSimulationController(routes: repo.routes);
       addTearDown(controller.dispose);
 
       expect(repo.routes, hasLength(2));
+      const dist = Distance();
       for (final route in repo.routes) {
         expect(route.hasPath, isTrue, reason: '${route.name} should have path');
-        // Street-following OSRM polylines have > 100 road vertices each.
-        expect(route.path.length, greaterThan(100));
-        expect(route.stopLocations.length, greaterThanOrEqualTo(10));
+        // Street-following OSRM polylines have > 50 road vertices each.
+        expect(route.path.length, greaterThan(50));
+        expect(route.stopLocations.length, greaterThanOrEqualTo(9));
+        // Both Recife routes pass within 250m of the NERD Building in Porto Digital.
+        final minMetersToNerd = route.path
+            .map(
+              (pt) => dist.as(
+                LengthUnit.Meter,
+                pt,
+                RecifeRoutePaths.nerdBuildingLocation,
+              ),
+            )
+            .reduce((a, b) => a < b ? a : b);
+        expect(minMetersToNerd, lessThan(250));
       }
 
       // 2 routes * 4 arrivals = 8 active simulated buses at realistic urban speed.

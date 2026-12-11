@@ -20,8 +20,8 @@ void main() {
                 'lat': -8.0579,
                 'lon': -34.8831,
                 'tags': {
-                  'name': 'Parada Conde da Boa Vista',
-                  'route_ref': '207;522',
+                  'name': 'Parada Cais do Apolo',
+                  'route_ref': '107;032',
                 },
               },
             ],
@@ -47,7 +47,7 @@ void main() {
       expect(stop.nextBuses.length, greaterThanOrEqualTo(2));
       expect(
         stop.nextBuses.map((bus) => bus.route.code),
-        containsAll(['207', '522']),
+        containsAll(['107', '032']),
       );
       for (var i = 1; i < stop.nextBuses.length; i++) {
         expect(
@@ -80,23 +80,23 @@ void main() {
       final result = await repo.fetchLineStops();
 
       expect(result.usedFallback, isFalse);
-      expect(result.stops, hasLength(21));
+      expect(result.stops, hasLength(18));
       expect(
-        result.stops.any((stop) => stop.lineRefs.contains('207')),
+        result.stops.any((stop) => stop.lineRefs.contains('107')),
         isTrue,
       );
       expect(
-        result.stops.any((stop) => stop.lineRefs.contains('522')),
+        result.stops.any((stop) => stop.lineRefs.contains('032')),
         isTrue,
       );
       // Single-line stops only show buses from their own line.
-      final line522Only = result.stops.where(
-        (stop) => stop.lineRefs.length == 1 && stop.lineRefs.first == '522',
+      final line032Only = result.stops.where(
+        (stop) => stop.lineRefs.length == 1 && stop.lineRefs.first == '032',
       );
-      expect(line522Only, isNotEmpty);
-      for (final stop in line522Only) {
+      expect(line032Only, isNotEmpty);
+      for (final stop in line032Only) {
         expect(
-          stop.nextBuses.every((bus) => bus.route.code == '522'),
+          stop.nextBuses.every((bus) => bus.route.code == '032'),
           isTrue,
         );
       }
@@ -105,11 +105,11 @@ void main() {
     test('searches routes case-insensitively and ignoring accents', () {
       final repo = BusStopRepository();
 
-      final byAccent = repo.searchRoutes('dois irmaos');
-      expect(byAccent.map((r) => r.code), contains('522'));
+      final byAccent = repo.searchRoutes('setubal');
+      expect(byAccent.map((r) => r.code), contains('032'));
 
-      final byCode = repo.searchRoutes('207');
-      expect(byCode.map((r) => r.code), contains('207'));
+      final byCode = repo.searchRoutes('107');
+      expect(byCode.map((r) => r.code), contains('107'));
     });
   });
 }
