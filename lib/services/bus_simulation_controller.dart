@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/bus_route.dart';
 import '../models/simulated_bus.dart';
+import 'bus_fleet_controller.dart';
 
-class BusSimulationController extends ChangeNotifier {
+class BusSimulationController extends BusFleetController {
   BusSimulationController({
     required List<BusRoute> routes,
     this.tickInterval = const Duration(milliseconds: 100),
@@ -45,9 +45,14 @@ class BusSimulationController extends ChangeNotifier {
 
   List<BusRoute> get routes => _routes;
 
+  @override
   List<SimulatedBus> get buses => List<SimulatedBus>.unmodifiable(_buses);
 
+  @override
   bool get isRunning => _timer?.isActive ?? false;
+
+  @override
+  bool get isLiveGps => false;
 
   SimulatedBus? busById(String id) {
     for (final bus in _buses) {
@@ -100,11 +105,13 @@ class BusSimulationController extends ChangeNotifier {
     }
   }
 
+  @override
   void start() {
     if (_timer?.isActive ?? false) return;
     _timer = Timer.periodic(tickInterval, (_) => step(tickInterval));
   }
 
+  @override
   void stop() {
     _timer?.cancel();
     _timer = null;
@@ -219,6 +226,7 @@ class BusSimulationController extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
   void reportPassengers(String busId, int passengers) {
     final clamped = passengers.clamp(0, 150);
     var changed = false;
@@ -237,6 +245,7 @@ class BusSimulationController extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
+  @override
   void reportPassengersByNumber(String busNumber, int passengers) {
     final clamped = passengers.clamp(0, 150);
     var changed = false;

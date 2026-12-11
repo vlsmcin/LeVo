@@ -1,13 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../data/bus_stop_repository.dart';
+import '../data/mock_bus_repository.dart';
 import '../models/bus_route.dart';
 import '../models/bus_stop.dart';
+import '../models/city_mode.dart';
 import '../models/simulated_bus.dart';
+import '../services/bus_fleet_controller.dart';
 import '../services/bus_simulation_controller.dart';
 import '../services/location_service.dart';
+import '../services/rio_live_bus_controller.dart';
+import '../services/rio_smtr_bus_service.dart';
+import '../widgets/city_switcher_pill.dart';
 import '../widgets/open_free_map_layer.dart';
 import '../widgets/route_search_bar.dart';
 import '../widgets/simulated_bus_marker.dart';
@@ -18,16 +26,20 @@ import 'line_arrivals_screen.dart';
 class MapHomeScreen extends StatefulWidget {
   const MapHomeScreen({
     super.key,
+    this.initialCity = TransitCity.recife,
     this.repository,
     this.locationService,
     this.simulationController,
+    this.rioSmtrService,
     this.enableNetworkTiles = true,
     this.enableLiveSimulation = true,
   });
 
+  final TransitCity initialCity;
   final BusStopRepository? repository;
   final LocationService? locationService;
-  final BusSimulationController? simulationController;
+  final BusFleetController? simulationController;
+  final RioSmtrBusService? rioSmtrService;
   final bool enableNetworkTiles;
   final bool enableLiveSimulation;
 
@@ -36,16 +48,17 @@ class MapHomeScreen extends StatefulWidget {
 }
 
 class _MapHomeScreenState extends State<MapHomeScreen> {
-  late final BusStopRepository _repository;
+  late TransitCity _activeCity;
+  late BusStopRepository _repository;
   late final LocationService _locationService;
-  late final BusSimulationController _simulationController;
-  late final bool _ownsSimulationController;
+  late BusFleetController _fleetController;
+  late bool _ownsFleetController;
   final MapController _mapController = MapController();
   final LayerHitNotifier<String> _polylineHitNotifier = ValueNotifier(null);
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
 
-  LatLng _mapCenter = LocationService.recifeCenter;
+  late LatLng _mapCenter;
   LatLng? _userLocation;
   List<BusStop> _stops = const [];
   BusStop? _selectedStop;
@@ -59,23 +72,42 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   @override
   void initState() {
     super.initState();
-    _repository = widget.repository ?? BusStopRepository();
+    _activeCity = widget.initialCity;
+    _mapCenter = _activeCity.defaultCenter;
     _locationService = widget.locationService ?? const LocationService();
-    _ownsSimulationController = widget.simulationController == null;
-    _simulationController =
+    _repository =
+        widget.repository ??
+        BusStopRepository(
+          mockBusRepository: MockBusRepository(city: _activeCity),
+        );
+    _ownsFleetController = widget.simulationController == null;
+    _fleetController =
         widget.simulationController ??
-        BusSimulationController(routes: _repository.routes);
+        _createFleetControllerFor(_activeCity, _repository.routes);
     if (widget.enableLiveSimulation) {
-      _simulationController.start();
+      _fleetController.start();
+    } else if (_activeCity.isLiveGps && widget.simulationController == null) {
+      unawaited(_fleetController.refreshNow());
     }
     _searchFocusNode.addListener(_handleSearchFocus);
     _initializeLocationAndStops();
   }
 
+  BusFleetController _createFleetControllerFor(
+    TransitCity city,
+    List<BusRoute> routes,
+  ) => switch (city) {
+    TransitCity.recife => BusSimulationController(routes: routes),
+    TransitCity.rioCopacabana => RioLiveBusController(
+      routes: routes,
+      smtrService: widget.rioSmtrService,
+    ),
+  };
+
   @override
   void dispose() {
-    if (_ownsSimulationController) {
-      _simulationController.dispose();
+    if (_ownsFleetController) {
+      _fleetController.dispose();
     }
     _polylineHitNotifier.dispose();
     _searchFocusNode.removeListener(_handleSearchFocus);
@@ -96,11 +128,69 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     final location = await _locationService.resolveInitialLocation();
     if (!mounted) return;
 
+    final userPos = location.isUserLocation ? location.position : null;
+    final initialCenter = _resolveCameraCenterForCity(_activeCity, userPos);
+
     setState(() {
-      _mapCenter = location.position;
-      _userLocation = location.isUserLocation ? location.position : null;
+      _mapCenter = initialCenter;
+      _userLocation = userPos;
     });
-    _moveCamera(location.position, zoom: 14.5);
+    _moveCamera(initialCenter, zoom: _activeCity.defaultZoom);
+    await _loadStops();
+  }
+
+  LatLng _resolveCameraCenterForCity(TransitCity city, LatLng? userPos) {
+    if (userPos != null) {
+      final metersFromCity = _locationService.distanceMeters(
+        city.defaultCenter,
+        userPos,
+      );
+      if (metersFromCity <= 25000) {
+        return userPos;
+      }
+    }
+    return city.defaultCenter;
+  }
+
+  Future<void> _switchCity(TransitCity targetCity) async {
+    if (targetCity == _activeCity) return;
+    _dismissSearch();
+
+    if (_ownsFleetController) {
+      _fleetController.dispose();
+    }
+
+    final nextRepo =
+        (targetCity == widget.initialCity && widget.repository != null)
+        ? widget.repository!
+        : BusStopRepository(
+            mockBusRepository: MockBusRepository(city: targetCity),
+          );
+    final nextController = _createFleetControllerFor(
+      targetCity,
+      nextRepo.routes,
+    );
+    final nextCenter = _resolveCameraCenterForCity(targetCity, _userLocation);
+
+    setState(() {
+      _activeCity = targetCity;
+      _repository = nextRepo;
+      _fleetController = nextController;
+      _ownsFleetController = true;
+      _selectedStop = null;
+      _activeRouteFilter = null;
+      _searchQuery = '';
+      _searchController.clear();
+      _mapCenter = nextCenter;
+    });
+
+    if (widget.enableLiveSimulation) {
+      nextController.start();
+    } else if (targetCity.isLiveGps) {
+      unawaited(nextController.refreshNow());
+    }
+
+    _moveCamera(nextCenter, zoom: targetCity.defaultZoom);
     await _loadStops();
   }
 
@@ -187,8 +277,11 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     _dismissSearch();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            LineArrivalsScreen(initialRoute: route, stopName: stopName),
+        builder: (_) => LineArrivalsScreen(
+          initialRoute: route,
+          stopName: stopName,
+          availableRoutes: _repository.routes,
+        ),
       ),
     );
   }
@@ -206,7 +299,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
           route: busArrival.route,
           arrival: busArrival.arrival,
           arrivalTime: arrivalTime,
-          onPassengersReported: (passengers) => _simulationController
+          onPassengersReported: (passengers) => _fleetController
               .reportPassengersByNumber(busArrival.arrival.busNumber, passengers),
         ),
       ),
@@ -249,7 +342,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
           arrival: bus.toBusArrival(),
           arrivalTime: arrivalTime,
           onPassengersReported: (passengers) =>
-              _simulationController.reportPassengers(bus.id, passengers),
+              _fleetController.reportPassengers(bus.id, passengers),
         ),
       ),
     );
@@ -342,11 +435,16 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     _dismissSearch();
     final location = await _locationService.resolveInitialLocation();
     if (!mounted) return;
+    final userPos = location.isUserLocation ? location.position : null;
+    final target = _resolveCameraCenterForCity(_activeCity, userPos);
     setState(() {
-      _userLocation = location.isUserLocation ? location.position : null;
-      _mapCenter = location.position;
+      _userLocation = userPos;
+      _mapCenter = target;
     });
-    _moveCamera(location.position, zoom: 14.5);
+    _moveCamera(target, zoom: _activeCity.defaultZoom);
+    if (_activeCity.isLiveGps) {
+      unawaited(_fleetController.refreshNow());
+    }
     await _loadStops();
   }
 
@@ -387,7 +485,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
               mapController: _mapController,
               options: MapOptions(
                 initialCenter: _mapCenter,
-                initialZoom: 14.5,
+                initialZoom: _activeCity.defaultZoom,
                 minZoom: 11,
                 maxZoom: 19,
                 backgroundColor: const Color(0xfff1f3f5),
@@ -434,9 +532,9 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                   ],
                 ),
                 ListenableBuilder(
-                  listenable: _simulationController,
+                  listenable: _fleetController,
                   builder: (_, _) => MarkerLayer(
-                    markers: _buildBusMarkers(_simulationController.buses),
+                    markers: _buildBusMarkers(_fleetController.buses),
                   ),
                 ),
               ],
@@ -477,6 +575,21 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                           setState(() => _activeRouteFilter = null),
                       onStopSelected: (stop) => _selectStop(stop),
                     ),
+                    if (!_isSearchOpen) ...[
+                      const SizedBox(height: 8),
+                      ListenableBuilder(
+                        listenable: _fleetController,
+                        builder: (_, _) => CitySwitcherPill(
+                          activeCity: _activeCity,
+                          busCount: _fleetController.buses.length,
+                          isLoadingLive: _fleetController.isLoadingLive,
+                          statusNotice: _fleetController.statusNotice,
+                          onCityChanged: _switchCity,
+                          onRefreshLive: () =>
+                              unawaited(_fleetController.refreshNow()),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

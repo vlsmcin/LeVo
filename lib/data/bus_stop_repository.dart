@@ -2,9 +2,11 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/bus_route.dart';
 import '../models/bus_stop.dart';
+import '../models/city_mode.dart';
 import '../services/overpass_stop_service.dart';
 import 'mock_bus_repository.dart';
 import 'recife_route_paths.dart';
+import 'rio_copacabana_paths.dart';
 
 class StopFetchResult {
   const StopFetchResult({
@@ -26,6 +28,8 @@ class BusStopRepository {
 
   final OverpassStopService _overpassService;
   final MockBusRepository mockBusRepository;
+
+  TransitCity get city => mockBusRepository.city;
 
   List<BusRoute> get routes => mockBusRepository.routes;
 
@@ -106,17 +110,22 @@ class BusStopRepository {
     }).toList();
   }
 
-  List<BusStop> _buildCuratedLineStops(int seed) => RecifeRoutePaths
-      .allLineStops
-      .map(
-        (stop) => _enrichStop(
-          stop,
-          isLiveOsm: false,
-          seed: seed,
-          strictLineRefs: true,
-        ),
-      )
-      .toList();
+  List<BusStop> _buildCuratedLineStops(int seed) {
+    final sourceStops = switch (city) {
+      TransitCity.recife => RecifeRoutePaths.allLineStops,
+      TransitCity.rioCopacabana => RioCopacabanaPaths.allLineStops,
+    };
+    return sourceStops
+        .map(
+          (stop) => _enrichStop(
+            stop,
+            isLiveOsm: false,
+            seed: seed,
+            strictLineRefs: true,
+          ),
+        )
+        .toList();
+  }
 
   BusStop _enrichStop(
     OsmBusStop raw, {
