@@ -8,6 +8,7 @@ import 'package:deslota/services/bus_fleet_controller.dart';
 import 'package:deslota/services/bus_simulation_controller.dart';
 import 'package:deslota/services/location_service.dart';
 import 'package:deslota/services/rio_smtr_bus_service.dart';
+import 'package:deslota/widgets/simulated_bus_marker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -207,16 +208,22 @@ void main() {
     );
     expect(polylineLayer.polylines, hasLength(2));
 
-    // Moving bus badge shows a fullness-colored bus icon, passenger count, and line code.
+    // Moving bus renders a top-down drawn bus colored by fullness, with passenger count and line code.
     final busMarkerFinder = find.byKey(const ValueKey('bus_marker_107_107-014'));
     expect(busMarkerFinder, findsOneWidget);
-    final busIconBefore = tester.widget<Icon>(
+    final busPaintBefore = tester.widget<CustomPaint>(
       find.descendant(
         of: busMarkerFinder,
-        matching: find.byIcon(Icons.directions_bus_filled_rounded),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint && widget.painter is BusDrawingPainter,
+        ),
       ),
     );
-    expect(busIconBefore.color, equals(Occupancy.full.color));
+    expect(
+      (busPaintBefore.painter! as BusDrawingPainter).bodyColor,
+      equals(Occupancy.full.color),
+    );
     expect(
       find.descendant(of: busMarkerFinder, matching: find.text('107')),
       findsOneWidget,
@@ -253,13 +260,19 @@ void main() {
       find.descendant(of: busMarkerFinder, matching: find.text('19')),
       findsOneWidget,
     );
-    final busIconAfter = tester.widget<Icon>(
+    final busPaintAfter = tester.widget<CustomPaint>(
       find.descendant(
         of: busMarkerFinder,
-        matching: find.byIcon(Icons.directions_bus_filled_rounded),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint && widget.painter is BusDrawingPainter,
+        ),
       ),
     );
-    expect(busIconAfter.color, equals(Occupancy.light.color));
+    expect(
+      (busPaintAfter.painter! as BusDrawingPainter).bodyColor,
+      equals(Occupancy.light.color),
+    );
   });
 
   testWidgets('switches between Recife simulated and Rio Copacabana live GPS', (
