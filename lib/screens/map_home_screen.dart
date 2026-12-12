@@ -470,8 +470,8 @@ class _MapHomeScreenState extends State<MapHomeScreen>
       for (final bus in ordered)
         Marker(
           point: bus.position,
-          width: 108,
-          height: 34,
+          width: 64,
+          height: 64,
           child: SimulatedBusMarker(
             key: ValueKey('bus_marker_${bus.id}'),
             bus: bus,
