@@ -1,7 +1,7 @@
-import 'package:deslota/data/mock_bus_repository.dart';
-import 'package:deslota/data/recife_route_paths.dart';
-import 'package:deslota/models/bus_route.dart';
-import 'package:deslota/services/bus_simulation_controller.dart';
+import 'package:levo/data/mock_bus_repository.dart';
+import 'package:levo/data/recife_route_paths.dart';
+import 'package:levo/models/bus_route.dart';
+import 'package:levo/services/bus_simulation_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 

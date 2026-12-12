@@ -69,7 +69,7 @@ out body 30;
               headers: const {
                 'Content-Type': 'application/x-www-form-urlencoded',
                 'User-Agent':
-                    'DeslotaApp/0.1 (Flutter; OpenStreetMap Overpass client)',
+                    'LeVoApp/0.1 (Flutter; OpenStreetMap Overpass client)',
               },
               body: {'data': query},
             )

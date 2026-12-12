@@ -1,11 +1,11 @@
-import 'package:deslota/data/mock_bus_repository.dart';
-import 'package:deslota/data/recife_route_paths.dart';
-import 'package:deslota/data/rio_copacabana_paths.dart';
-import 'package:deslota/models/bus_stop.dart';
-import 'package:deslota/models/city_mode.dart';
-import 'package:deslota/models/simulated_bus.dart';
-import 'package:deslota/services/arrival_eta_calculator.dart';
-import 'package:deslota/services/bus_simulation_controller.dart';
+import 'package:levo/data/mock_bus_repository.dart';
+import 'package:levo/data/recife_route_paths.dart';
+import 'package:levo/data/rio_copacabana_paths.dart';
+import 'package:levo/models/bus_stop.dart';
+import 'package:levo/models/city_mode.dart';
+import 'package:levo/models/simulated_bus.dart';
+import 'package:levo/services/arrival_eta_calculator.dart';
+import 'package:levo/services/bus_simulation_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 

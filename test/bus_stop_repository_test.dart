@@ -1,11 +1,11 @@
 import 'dart:convert';
 
-import 'package:deslota/data/bus_stop_repository.dart';
-import 'package:deslota/data/mock_bus_repository.dart';
-import 'package:deslota/models/city_mode.dart';
-import 'package:deslota/services/location_service.dart';
-import 'package:deslota/services/overpass_stop_service.dart';
-import 'package:deslota/services/route_polyline_index.dart';
+import 'package:levo/data/bus_stop_repository.dart';
+import 'package:levo/data/mock_bus_repository.dart';
+import 'package:levo/models/city_mode.dart';
+import 'package:levo/services/location_service.dart';
+import 'package:levo/services/overpass_stop_service.dart';
+import 'package:levo/services/route_polyline_index.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

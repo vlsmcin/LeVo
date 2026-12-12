@@ -1,4 +1,4 @@
-# Deslota
+# LeVo
 
 Aplicativo Flutter para ajudar a escolher qual ônibus pegar considerando a
 lotação simulada e o horário de chegada ao destino. A tela atual é a adaptação

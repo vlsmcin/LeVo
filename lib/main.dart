@@ -4,11 +4,11 @@ import 'models/city_mode.dart';
 import 'screens/map_home_screen.dart';
 
 void main() {
-  runApp(const DeslotaApp());
+  runApp(const LeVoApp());
 }
 
-class DeslotaApp extends StatelessWidget {
-  const DeslotaApp({super.key});
+class LeVoApp extends StatelessWidget {
+  const LeVoApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +17,7 @@ class DeslotaApp extends StatelessWidget {
     const cream = Color(0xfff5ecdf);
 
     return MaterialApp(
-      title: 'Deslota',
+      title: 'LeVo',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

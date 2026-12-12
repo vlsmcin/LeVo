@@ -156,7 +156,7 @@ class RioSmtrBusService {
           uri,
           headers: const {
             'Accept': 'application/json',
-            'User-Agent': 'DeslotaApp/0.1 (Flutter; SMTR Rio GPS client)',
+            'User-Agent': 'LeVoApp/0.1 (Flutter; SMTR Rio GPS client)',
           },
         )
         .timeout(const Duration(seconds: 12));

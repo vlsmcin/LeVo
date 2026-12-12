@@ -68,14 +68,14 @@ class _OpenFreeMapLayerState extends State<OpenFreeMapLayer> {
               'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
           maxNativeZoom: 16,
           retinaMode: RetinaMode.isHighDensity(context),
-          userAgentPackageName: 'com.example.deslota',
+          userAgentPackageName: 'com.example.levo',
         ),
         TileLayer(
           urlTemplate:
               'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
           maxNativeZoom: 16,
           retinaMode: RetinaMode.isHighDensity(context),
-          userAgentPackageName: 'com.example.deslota',
+          userAgentPackageName: 'com.example.levo',
         ),
       ],
     );

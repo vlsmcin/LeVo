@@ -1,8 +1,8 @@
-import 'package:deslota/data/mock_bus_repository.dart';
-import 'package:deslota/models/city_mode.dart';
-import 'package:deslota/services/rio_live_bus_controller.dart';
-import 'package:deslota/services/rio_smtr_bus_service.dart';
-import 'package:deslota/services/route_polyline_index.dart';
+import 'package:levo/data/mock_bus_repository.dart';
+import 'package:levo/models/city_mode.dart';
+import 'package:levo/services/rio_live_bus_controller.dart';
+import 'package:levo/services/rio_smtr_bus_service.dart';
+import 'package:levo/services/route_polyline_index.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
