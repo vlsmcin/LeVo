@@ -6,6 +6,7 @@ import 'package:levo/models/city_mode.dart';
 import 'package:levo/screens/map_home_screen.dart';
 import 'package:levo/services/bus_fleet_controller.dart';
 import 'package:levo/services/bus_simulation_controller.dart';
+import 'package:levo/services/community_alerts_controller.dart';
 import 'package:levo/services/location_service.dart';
 import 'package:levo/services/rio_smtr_bus_service.dart';
 import 'package:levo/widgets/simulated_bus_marker.dart';
@@ -97,6 +98,7 @@ void main() {
     TransitCity initialCity = TransitCity.recife,
     BusFleetController? simulationController,
     RioSmtrBusService? rioSmtrService,
+    CommunityAlertsController? alertsController,
     bool enableLiveSimulation = false,
   }) => MaterialApp(
     home: MapHomeScreen(
@@ -105,6 +107,7 @@ void main() {
       locationService: const _FakeLocationService(),
       simulationController: simulationController,
       rioSmtrService: rioSmtrService,
+      alertsController: alertsController,
       enableNetworkTiles: false,
       enableLiveSimulation: enableLiveSimulation,
     ),
@@ -176,8 +179,8 @@ void main() {
       durationMinutes: 26,
       color: const Color(0xff2563eb),
       path: const [
-        LatLng(-8.0632, -34.8758),
-        LatLng(-8.0632, -34.8710),
+        LatLng(-8.0632, -34.8780),
+        LatLng(-8.0632, -34.8732),
       ],
       arrivals: const [
         BusArrival(
@@ -240,14 +243,24 @@ void main() {
     final afterCenter = tester.getCenter(busMarkerFinder);
     expect(afterCenter, isNot(equals(beforeCenter)));
 
-    // Tapping the moving bus highlights its route and opens BusDetailsScreen.
+    // Tapping the moving bus highlights its route and opens BusPreviewSheet on the map (does NOT open route/details page immediately).
     await tester.tap(busMarkerFinder);
+    await tester.pumpAndSettle();
+    expect(find.text('Detalhes do ônibus'), findsNothing);
+    expect(find.text('Marcopolo Torino · Ônibus 107-014'), findsOneWidget);
+    expect(find.text('Reportar aviso neste ônibus'), findsOneWidget);
+
+    // Opening full details from the preview sheet allows submitting a passenger count report.
+    await tester.tap(
+      find.byKey(const Key('open_bus_details_from_preview_button')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Detalhes do ônibus'), findsOneWidget);
 
     // Submitting a new passenger report updates both the count and fullness icon color.
-    await tester.ensureVisible(find.byType(TextField));
-    await tester.enterText(find.byType(TextField), '19');
+    final passengerField = find.byKey(const Key('passenger_count_field'));
+    await tester.ensureVisible(passengerField);
+    await tester.enterText(passengerField, '19');
     await tester.ensureVisible(find.text('Enviar'));
     await tester.tap(find.text('Enviar'));
     await tester.pumpAndSettle();
@@ -255,7 +268,10 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    expect(find.text('TI Recife → Cruz Cabugá (Porto Digital)'), findsOneWidget);
+    expect(
+      find.text('TI Recife → Cruz Cabugá (Porto Digital)'),
+      findsWidgets,
+    );
     expect(
       find.descendant(of: busMarkerFinder, matching: find.text('19')),
       findsOneWidget,
@@ -301,14 +317,22 @@ void main() {
       findsOneWidget,
     );
 
-    // Tapping a live Rio bus opens BusDetailsScreen and preserves user report.
+    // Tapping a live Rio bus opens BusPreviewSheet first; user can then open details and report passengers.
     await tester.tap(bus483Finder);
+    await tester.pumpAndSettle();
+    expect(find.text('Detalhes do ônibus'), findsNothing);
+    expect(find.textContaining('Ônibus B31084'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const Key('open_bus_details_from_preview_button')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Detalhes do ônibus'), findsOneWidget);
     expect(find.text('LINHA 483'), findsOneWidget);
 
-    await tester.ensureVisible(find.byType(TextField));
-    await tester.enterText(find.byType(TextField), '12');
+    final passengerField = find.byKey(const Key('passenger_count_field'));
+    await tester.ensureVisible(passengerField);
+    await tester.enterText(passengerField, '12');
     await tester.ensureVisible(find.text('Enviar'));
     await tester.tap(find.text('Enviar'));
     await tester.pumpAndSettle();
@@ -325,5 +349,162 @@ void main() {
     await tester.tap(find.byKey(const Key('city_tab_recife')));
     await tester.pumpAndSettle();
     expect(find.text('Simulado · 8 ônibus'), findsOneWidget);
+  });
+
+  testWidgets('tapping bus opens preview sheet to report broken/dirty alerts visible on map and stop sheet', (
+    tester,
+  ) async {
+    final centralRoute = BusRoute(
+      name: 'Linha 107',
+      origin: 'TI Recife',
+      destination: 'Cruz Cabugá (Porto Digital)',
+      durationMinutes: 26,
+      color: const Color(0xff2563eb),
+      path: const [
+        LatLng(-8.0632, -34.8780),
+        LatLng(-8.0632, -34.8732),
+      ],
+      arrivals: const [
+        BusArrival(
+          minutesFromNow: 4,
+          occupancy: Occupancy.moderate,
+          updated: 'há 1 min',
+          busName: 'Marcopolo Torino',
+          busNumber: '107-014',
+          passengers: 40,
+          capacity: 72,
+        ),
+      ],
+    );
+
+    final simulationController = BusSimulationController(
+      routes: [centralRoute],
+    );
+    final alertsController = CommunityAlertsController(
+      seedInitialAlerts: false,
+    );
+    addTearDown(simulationController.dispose);
+    addTearDown(alertsController.dispose);
+
+    await tester.pumpWidget(
+      buildTestApp(
+        simulationController: simulationController,
+        alertsController: alertsController,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final busMarkerFinder = find.byKey(const ValueKey('bus_marker_107_107-014'));
+    expect(
+      find.byKey(const ValueKey('bus_alert_badge_107_107-014')),
+      findsNothing,
+    );
+
+    // Tapping bus shows line, bus name/number, and Waze report chips without navigating away.
+    await tester.tap(busMarkerFinder);
+    await tester.pumpAndSettle();
+    expect(find.text('Linha 107'), findsWidgets);
+    expect(find.text('Marcopolo Torino · Ônibus 107-014'), findsOneWidget);
+
+    // Report that the bus is dirty ("Sujo") with an optional note.
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('bus_alert_chip_dirty')),
+    );
+    await tester.tap(find.byKey(const ValueKey('bus_alert_chip_dirty')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('bus_alert_note_field')),
+      'Piso molhado no fundo',
+    );
+    await tester.tap(find.byKey(const Key('submit_bus_alert_button')));
+    await tester.pumpAndSettle();
+
+    // Alert is immediately visible inside the preview sheet AND as a badge on the bus marker!
+    expect(find.text('Ônibus sujo'), findsOneWidget);
+    expect(find.text('“Piso molhado no fundo”'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('bus_alert_badge_107_107-014')),
+      findsOneWidget,
+    );
+
+    // Also report that the bus is broken ("Quebrado").
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('bus_alert_chip_broken')),
+    );
+    await tester.tap(find.byKey(const ValueKey('bus_alert_chip_broken')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('submit_bus_alert_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ônibus quebrado'), findsOneWidget);
+
+    // Close bus preview sheet and tap stop pin: upcoming bus card shows the reported warnings!
+    await tester.tap(find.byKey(const Key('close_bus_preview_sheet_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stop_pin_osm:1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Quebrado'), findsOneWidget);
+    expect(find.text('Sujo'), findsOneWidget);
+  });
+
+  testWidgets('adds Waze-style road warnings on the map and confirms/dismisses community alerts', (
+    tester,
+  ) async {
+    final alertsController = CommunityAlertsController();
+    addTearDown(alertsController.dispose);
+
+    await tester.pumpWidget(buildTestApp(alertsController: alertsController));
+    await tester.pumpAndSettle();
+
+    // Pre-seeded community road alert pin is rendered on the Recife map.
+    final seededPin = find.byKey(
+      const ValueKey('road_alert_marker_seed_road_recife_1'),
+    );
+    expect(seededPin, findsOneWidget);
+
+    // Tap the community road alert pin to inspect and confirm ("Ainda está lá").
+    await tester.tap(seededPin);
+    await tester.pumpAndSettle();
+    expect(find.text('Trânsito intenso'), findsOneWidget);
+    expect(find.text('Ainda está lá (5)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('confirm_road_alert_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ainda está lá (6)'), findsOneWidget);
+
+    // Close the existing alert sheet and report a new road warning via the floating "Alertar" button.
+    await tester.tap(find.byKey(const Key('close_road_alert_sheet_button')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open_road_report_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Adicionar alerta na via'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('road_type_hazard')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('road_alert_note_field')),
+      'Alagamento na faixa da direita',
+    );
+    await tester.tap(find.byKey(const Key('submit_road_alert_button')));
+    await tester.pumpAndSettle();
+
+    // Newly reported road alert pin appears on the map and opens its details card.
+    expect(
+      find.byKey(const ValueKey('road_alert_marker_road_alert_1')),
+      findsOneWidget,
+    );
+    expect(find.text('Buraco / Alagamento'), findsOneWidget);
+    expect(find.text('Alagamento na faixa da direita'), findsOneWidget);
+    expect(find.textContaining('Reportado por Você'), findsOneWidget);
+
+    // Dismissing ("Não está mais") clears the alert pin from the map.
+    await tester.tap(find.byKey(const Key('dismiss_road_alert_button')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('road_alert_marker_road_alert_1')),
+      findsNothing,
+    );
   });
 }
