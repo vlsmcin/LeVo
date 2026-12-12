@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/bus_route.dart';
+import '../models/community_alert.dart';
 import '../models/simulated_bus.dart';
 
 class SimulatedBusMarker extends StatelessWidget {
@@ -12,37 +13,64 @@ class SimulatedBusMarker extends StatelessWidget {
     required this.isHighlighted,
     required this.isDimmed,
     required this.onTap,
+    this.isSelected = false,
+    this.primaryAlert,
+    this.alertCount = 0,
   });
 
   final SimulatedBus bus;
   final bool isHighlighted;
   final bool isDimmed;
   final VoidCallback onTap;
+  final bool isSelected;
+  final BusAlert? primaryAlert;
+  final int alertCount;
 
   @override
   Widget build(BuildContext context) {
     final occupancy = bus.occupancy;
     final fullnessColor = occupancy.color;
-    final busWidth = isHighlighted ? 26.0 : 22.0;
-    final busHeight = isHighlighted ? 50.0 : 44.0;
+    final emphasized = isHighlighted || isSelected;
+    final busWidth = emphasized ? 26.0 : 22.0;
+    final busHeight = emphasized ? 50.0 : 44.0;
     final angleRadians = bus.bearingDegrees * (math.pi / 180.0);
+    final alertSemantic = primaryAlert == null
+        ? ''
+        : ', alerta: ${primaryAlert!.type.label}';
 
     return Center(
       child: Semantics(
         button: true,
         label:
-            '${bus.route.name}, ${bus.passengers} pessoas, lotação ${occupancy.label}${bus.isStopped ? ', parado no ponto' : ''}',
+            '${bus.route.name}, ${bus.passengers} pessoas, lotação ${occupancy.label}${bus.isStopped ? ', parado no ponto' : ''}$alertSemantic',
         child: GestureDetector(
           onTap: onTap,
           child: Opacity(
             opacity: isDimmed ? 0.30 : 1.0,
             child: SizedBox(
-              width: 56,
-              height: 58,
+              width: 58,
+              height: 60,
               child: Stack(
                 alignment: Alignment.center,
                 clipBehavior: Clip.none,
                 children: [
+                  if (isSelected)
+                    IgnorePointer(
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xfff58a1f).withValues(
+                            alpha: 0.18,
+                          ),
+                          border: Border.all(
+                            color: const Color(0xfff58a1f),
+                            width: 2.0,
+                          ),
+                        ),
+                      ),
+                    ),
                   Transform.rotate(
                     angle: angleRadians,
                     child: CustomPaint(
@@ -50,7 +78,7 @@ class SimulatedBusMarker extends StatelessWidget {
                       painter: BusDrawingPainter(
                         bodyColor: fullnessColor,
                         routeColor: bus.route.color,
-                        isHighlighted: isHighlighted,
+                        isHighlighted: emphasized,
                         isStopped: bus.isStopped,
                       ),
                     ),
@@ -78,6 +106,36 @@ class SimulatedBusMarker extends StatelessWidget {
                       ),
                     ),
                   ),
+                  // Waze-style floating warning badge when riders reported an issue on this bus.
+                  if (primaryAlert != null)
+                    Positioned(
+                      top: -1,
+                      right: 1,
+                      child: IgnorePointer(
+                        child: Container(
+                          key: ValueKey('bus_alert_badge_${bus.id}'),
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: primaryAlert!.type.color,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1.6),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x400F172A),
+                                blurRadius: 4,
+                                offset: Offset(0, 1.5),
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            primaryAlert!.type.icon,
+                            color: Colors.white,
+                            size: 11.5,
+                          ),
+                        ),
+                      ),
+                    ),
                   // Tiny route-code tag tucked below the bus.
                   Positioned(
                     bottom: 0,

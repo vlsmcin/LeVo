@@ -10,15 +10,20 @@ import '../data/recife_route_paths.dart';
 import '../models/bus_route.dart';
 import '../models/bus_stop.dart';
 import '../models/city_mode.dart';
+import '../models/community_alert.dart';
 import '../models/simulated_bus.dart';
 import '../services/arrival_eta_calculator.dart';
 import '../services/bus_fleet_controller.dart';
 import '../services/bus_simulation_controller.dart';
+import '../services/community_alerts_controller.dart';
 import '../services/location_service.dart';
 import '../services/rio_live_bus_controller.dart';
 import '../services/rio_smtr_bus_service.dart';
+import '../widgets/bus_preview_sheet.dart';
 import '../widgets/city_switcher_pill.dart';
 import '../widgets/open_free_map_layer.dart';
+import '../widgets/road_alert_marker.dart';
+import '../widgets/road_alert_sheets.dart';
 import '../widgets/route_search_bar.dart';
 import '../widgets/simulated_bus_marker.dart';
 import '../widgets/stop_details_sheet.dart';
@@ -33,6 +38,7 @@ class MapHomeScreen extends StatefulWidget {
     this.locationService,
     this.simulationController,
     this.rioSmtrService,
+    this.alertsController,
     this.enableNetworkTiles = true,
     this.enableLiveSimulation = true,
   });
@@ -42,6 +48,7 @@ class MapHomeScreen extends StatefulWidget {
   final LocationService? locationService;
   final BusFleetController? simulationController;
   final RioSmtrBusService? rioSmtrService;
+  final CommunityAlertsController? alertsController;
   final bool enableNetworkTiles;
   final bool enableLiveSimulation;
 
@@ -62,6 +69,8 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   late final LocationService _locationService;
   late BusFleetController _fleetController;
   late bool _ownsFleetController;
+  late final CommunityAlertsController _alertsController;
+  late final bool _ownsAlertsController;
   final MapController _mapController = MapController();
   final ArrivalEtaCalculator _etaCalculator = ArrivalEtaCalculator();
   final LayerHitNotifier<String> _polylineHitNotifier = ValueNotifier(null);
@@ -75,6 +84,10 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   LatLng? _userLocation;
   List<BusStop> _stops = const [];
   BusStop? _selectedStop;
+  String? _selectedBusId;
+  SimulatedBus? _selectedBusSnapshot;
+  String? _selectedRoadAlertId;
+  bool _isPickingRoadAlertLocation = false;
   BusRoute? _activeRouteFilter;
   String _searchQuery = '';
   bool _isSearchOpen = false;
@@ -94,6 +107,9 @@ class _MapHomeScreenState extends State<MapHomeScreen>
         BusStopRepository(
           mockBusRepository: MockBusRepository(city: _activeCity),
         );
+    _ownsAlertsController = widget.alertsController == null;
+    _alertsController =
+        widget.alertsController ?? CommunityAlertsController();
     _ownsFleetController = widget.simulationController == null;
     _fleetController =
         widget.simulationController ??
@@ -158,6 +174,9 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     if (_ownsFleetController) {
       _fleetController.dispose();
     }
+    if (_ownsAlertsController) {
+      _alertsController.dispose();
+    }
     _fleetStatusNotifier.dispose();
     _polylineHitNotifier.dispose();
     _searchFocusNode.removeListener(_handleSearchFocus);
@@ -206,10 +225,10 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     if (targetCity == _activeCity) return;
     _dismissSearch();
 
-    _fleetController.removeListener(_syncFleetStatus);
-    if (_ownsFleetController) {
-      _fleetController.dispose();
-    }
+    final previousController = _fleetController;
+    final ownedPrevious = _ownsFleetController;
+    previousController.removeListener(_syncFleetStatus);
+    previousController.stop();
 
     final nextRepo =
         (targetCity == widget.initialCity && widget.repository != null)
@@ -229,12 +248,22 @@ class _MapHomeScreenState extends State<MapHomeScreen>
       _fleetController = nextController;
       _ownsFleetController = true;
       _selectedStop = null;
+      _selectedBusId = null;
+      _selectedBusSnapshot = null;
+      _selectedRoadAlertId = null;
+      _isPickingRoadAlertLocation = false;
       _activeRouteFilter = null;
       _searchQuery = '';
       _searchController.clear();
       _mapCenter = nextCenter;
     });
     _attachFleetStatusListener(nextController);
+
+    if (ownedPrevious) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        previousController.dispose();
+      });
+    }
 
     if (widget.enableLiveSimulation) {
       nextController.start();
@@ -291,9 +320,30 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     _mapCenter = camera.center;
   }
 
+  void _clearMapSelection() {
+    _selectedStop = null;
+    _selectedBusId = null;
+    _selectedBusSnapshot = null;
+    _selectedRoadAlertId = null;
+  }
+
+  bool get _hasBottomSheetOpen =>
+      _isPickingRoadAlertLocation ||
+      _selectedStop != null ||
+      _selectedBusId != null ||
+      _selectedRoadAlertId != null;
+
   void _selectStop(BusStop stop, {bool moveCamera = true}) {
+    if (_isPickingRoadAlertLocation) {
+      setState(() => _isPickingRoadAlertLocation = false);
+      _openRoadAlertComposer(location: stop.location);
+      return;
+    }
     _dismissSearch();
-    setState(() => _selectedStop = stop);
+    setState(() {
+      _clearMapSelection();
+      _selectedStop = stop;
+    });
     if (moveCamera) {
       // Keep the selected stop comfortably above the bottom sheet.
       final offsetTarget = LatLng(
@@ -302,6 +352,108 @@ class _MapHomeScreenState extends State<MapHomeScreen>
       );
       _moveCamera(offsetTarget, zoom: 16.0);
     }
+  }
+
+  void _selectRoadAlert(RoadAlert alert, {bool moveCamera = true}) {
+    if (_isPickingRoadAlertLocation) {
+      setState(() => _isPickingRoadAlertLocation = false);
+      _openRoadAlertComposer(location: alert.location);
+      return;
+    }
+    _dismissSearch();
+    setState(() {
+      _clearMapSelection();
+      _selectedRoadAlertId = alert.id;
+    });
+    if (moveCamera) {
+      final offsetTarget = LatLng(
+        alert.location.latitude - 0.0010,
+        alert.location.longitude,
+      );
+      _moveCamera(offsetTarget);
+    }
+  }
+
+  LatLng _defaultRoadAlertLocation() {
+    if (_userLocation != null) {
+      final dist = _locationService.distanceMeters(_mapCenter, _userLocation!);
+      if (dist <= 350) return _userLocation!;
+    }
+    return _mapCenter;
+  }
+
+  String _streetLabelForLocation(LatLng point) {
+    BusStop? nearest;
+    var bestMeters = double.infinity;
+    for (final stop in _stops) {
+      final dist = _locationService.distanceMeters(point, stop.location);
+      if (dist < bestMeters) {
+        bestMeters = dist;
+        nearest = stop;
+      }
+    }
+    if (nearest != null && bestMeters <= 450) {
+      final subtitle = nearest.subtitle;
+      if (subtitle != null && subtitle.trim().isNotEmpty) {
+        final street = subtitle.split('·').first.trim();
+        return '$street · Próx. ${nearest.name}';
+      }
+      return 'Próx. ${nearest.name}';
+    }
+    return 'Via marcada · ${_activeCity.shortLabel}';
+  }
+
+  void _showMapNotice(String message) {
+    final media = MediaQuery.of(context);
+    final topReserved = media.padding.top + 116.0;
+    final bottomMargin = (media.size.height - topReserved - 52.0).clamp(
+      16.0,
+      media.size.height - 60.0,
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 0, 16, bottomMargin),
+          duration: const Duration(seconds: 2),
+          content: Text(message),
+        ),
+      );
+  }
+
+  void _openRoadAlertComposer({LatLng? location}) {
+    _dismissSearch();
+    final target = location ?? _defaultRoadAlertLocation();
+    final streetLabel = _streetLabelForLocation(target);
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => RoadAlertComposerSheet(
+        streetLabel: streetLabel,
+        onPickLocationOnMap: () {
+          Navigator.of(sheetContext).pop();
+          setState(() {
+            _clearMapSelection();
+            _isPickingRoadAlertLocation = true;
+          });
+        },
+        onSubmit: (type, note) {
+          Navigator.of(sheetContext).pop();
+          final created = _alertsController.addRoadAlert(
+            city: _activeCity,
+            type: type,
+            location: target,
+            streetLabel: streetLabel,
+            note: note,
+          );
+          _selectRoadAlert(created);
+          _showMapNotice('Alerta "${type.label}" compartilhado no mapa!');
+        },
+      ),
+    );
   }
 
   void _dismissSearch() {
@@ -351,6 +503,8 @@ class _MapHomeScreenState extends State<MapHomeScreen>
           route: busArrival.route,
           arrival: busArrival.arrival,
           arrivalTime: arrivalTime,
+          alertsController: _alertsController,
+          city: _activeCity,
           onPassengersReported: (passengers) => _fleetController
               .reportPassengersByNumber(busArrival.arrival.busNumber, passengers),
         ),
@@ -358,7 +512,27 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     );
   }
 
+  void _openBusDetailsForSimulatedBus(SimulatedBus bus) {
+    final arrivalTime = DateTime.now().add(
+      Duration(minutes: bus.route.durationMinutes),
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BusDetailsScreen(
+          route: bus.route,
+          arrival: bus.toBusArrival(),
+          arrivalTime: arrivalTime,
+          alertsController: _alertsController,
+          city: _activeCity,
+          onPassengersReported: (passengers) =>
+              _fleetController.reportPassengers(bus.id, passengers),
+        ),
+      ),
+    );
+  }
+
   void _onPolylineTapped() {
+    if (_isPickingRoadAlertLocation) return;
     final hitResult = _polylineHitNotifier.value;
     if (hitResult == null || hitResult.hitValues.isEmpty) return;
     final routeCode = hitResult.hitValues.first;
@@ -376,28 +550,38 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   }
 
   void _onBusTapped(SimulatedBus bus) {
+    if (_isPickingRoadAlertLocation) {
+      setState(() => _isPickingRoadAlertLocation = false);
+      _openRoadAlertComposer(location: bus.position);
+      return;
+    }
     _dismissSearch();
     setState(() {
-      _selectedStop = null;
+      _clearMapSelection();
+      _selectedBusId = bus.id;
+      _selectedBusSnapshot = bus;
       _activeRouteFilter = bus.route;
       _searchQuery = '';
       _searchController.clear();
     });
 
-    final arrivalTime = DateTime.now().add(
-      Duration(minutes: bus.route.durationMinutes),
+    final offsetTarget = LatLng(
+      bus.position.latitude - 0.0012,
+      bus.position.longitude,
     );
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => BusDetailsScreen(
-          route: bus.route,
-          arrival: bus.toBusArrival(),
-          arrivalTime: arrivalTime,
-          onPassengersReported: (passengers) =>
-              _fleetController.reportPassengers(bus.id, passengers),
-        ),
-      ),
-    );
+    _moveCamera(offsetTarget);
+  }
+
+  SimulatedBus? _resolveSelectedBus([String? targetId]) {
+    final id = targetId ?? _selectedBusId;
+    if (id == null) return null;
+    for (final bus in _fleetController.buses) {
+      if (bus.id == id) {
+        _selectedBusSnapshot = bus;
+        return bus;
+      }
+    }
+    return _selectedBusSnapshot;
   }
 
   List<Polyline<String>> _buildRoutePolylines() {
@@ -475,13 +659,36 @@ class _MapHomeScreenState extends State<MapHomeScreen>
           child: SimulatedBusMarker(
             key: ValueKey('bus_marker_${bus.id}'),
             bus: bus,
+            isSelected: _selectedBusId == bus.id,
             isHighlighted: hasFilter && bus.route.code == activeCode,
             isDimmed: hasFilter && bus.route.code != activeCode,
+            primaryAlert: _alertsController.primaryAlertForBus(
+              _activeCity,
+              bus.busNumber,
+            ),
+            alertCount: _alertsController
+                .busAlertsForBus(_activeCity, bus.busNumber)
+                .length,
             onTap: () => _onBusTapped(bus),
           ),
         ),
     ];
   }
+
+  List<Marker> _buildRoadAlertMarkers(List<RoadAlert> alerts) => [
+    for (final alert in alerts)
+      Marker(
+        point: alert.location,
+        width: 52,
+        height: 54,
+        child: RoadAlertMarker(
+          key: ValueKey('road_alert_marker_${alert.id}'),
+          alert: alert,
+          isSelected: _selectedRoadAlertId == alert.id,
+          onTap: () => _selectRoadAlert(alert),
+        ),
+      ),
+  ];
 
   Future<void> _recenterOnUser() async {
     _dismissSearch();
@@ -508,10 +715,138 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     return const Color(0xff162f52);
   }
 
-  String _distanceLabelForStop(BusStop stop) {
+  String _distanceLabelForPoint(LatLng point) {
     final reference = _userLocation ?? _mapCenter;
-    final meters = _locationService.distanceMeters(reference, stop.location);
+    final meters = _locationService.distanceMeters(reference, point);
     return LocationService.formatDistance(meters);
+  }
+
+  String _distanceLabelForStop(BusStop stop) =>
+      _distanceLabelForPoint(stop.location);
+
+  Widget _buildActiveBottomSheet() {
+    if (_isPickingRoadAlertLocation) {
+      return RoadLocationPickerBanner(
+        key: const ValueKey('road_location_picker_banner'),
+        onCancel: () => setState(() => _isPickingRoadAlertLocation = false),
+        onUseMapCenter: () {
+          final target = _mapCenter;
+          setState(() => _isPickingRoadAlertLocation = false);
+          _openRoadAlertComposer(location: target);
+        },
+      );
+    }
+
+    final selectedRoadAlertId = _selectedRoadAlertId;
+    if (selectedRoadAlertId != null) {
+      return ListenableBuilder(
+        key: ValueKey('road_alert_sheet_$selectedRoadAlertId'),
+        listenable: _alertsController,
+        builder: (_, _) {
+          final alert = _alertsController.roadAlertById(selectedRoadAlertId);
+          if (alert == null) return const SizedBox.shrink();
+          return RoadAlertDetailsSheet(
+            alert: alert,
+            now: _alertsController.now,
+            distanceLabel: _distanceLabelForPoint(alert.location),
+            onConfirm: () =>
+                _alertsController.toggleConfirmRoadAlert(alert.id),
+            onDismiss: () {
+              _alertsController.dismissRoadAlert(alert.id);
+              setState(() => _selectedRoadAlertId = null);
+              _showMapNotice('Obrigado! Alerta atualizado no mapa.');
+            },
+            onClose: () => setState(() => _selectedRoadAlertId = null),
+          );
+        },
+      );
+    }
+
+    final selectedBusId = _selectedBusId;
+    if (selectedBusId != null) {
+      return ListenableBuilder(
+        key: ValueKey('bus_preview_sheet_$selectedBusId'),
+        listenable: _fleetController,
+        builder: (_, _) => ListenableBuilder(
+          listenable: _alertsController,
+          builder: (_, _) {
+            final bus = _resolveSelectedBus(selectedBusId);
+            if (bus == null) return const SizedBox.shrink();
+            final busAlerts = _alertsController.busAlertsForBus(
+              _activeCity,
+              bus.busNumber,
+            );
+            return BusPreviewSheet(
+              bus: bus,
+              alerts: busAlerts,
+              now: _alertsController.now,
+              onReportAlert: (type, note) {
+                _alertsController.addBusAlert(
+                  city: _activeCity,
+                  busNumber: bus.busNumber,
+                  routeCode: bus.route.code,
+                  type: type,
+                  note: note,
+                );
+                _showMapNotice(
+                  'Aviso "${type.label}" compartilhado para o ônibus ${bus.busNumber}!',
+                );
+              },
+              onConfirmAlert: _alertsController.toggleConfirmBusAlert,
+              onResolveAlert: (alertId) {
+                _alertsController.resolveBusAlert(alertId);
+                _showMapNotice('Alerta marcado como resolvido. Obrigado!');
+              },
+              onOpenDetails: () => _openBusDetailsForSimulatedBus(bus),
+              onOpenLine: () => _openLineArrivals(bus.route),
+              onClose: () => setState(() {
+                _selectedBusId = null;
+                _selectedBusSnapshot = null;
+              }),
+            );
+          },
+        ),
+      );
+    }
+
+    final selectedStop = _selectedStop;
+    if (selectedStop != null) {
+      return ListenableBuilder(
+        key: ValueKey('stop_sheet_${selectedStop.id}'),
+        listenable: _fleetController,
+        builder: (_, _) => ListenableBuilder(
+          listenable: _alertsController,
+          builder: (_, _) {
+            final calculated = _etaCalculator.calculateForStop(
+              stop: selectedStop,
+              buses: _fleetController.buses,
+            );
+            return StopDetailsSheet(
+              stop: selectedStop,
+              calculatedArrivals: calculated,
+              isLiveGps: _fleetController.isLiveGps,
+              activeRouteFilter: _activeRouteFilter,
+              updatedAt: _fleetController.lastSyncAt ?? DateTime.now(),
+              distanceLabel: _distanceLabelForStop(selectedStop),
+              busAlertsForNumber: (busNumber) =>
+                  _alertsController.busAlertsForBus(_activeCity, busNumber),
+              onRefresh: () {
+                if (_fleetController.isLiveGps) {
+                  unawaited(_fleetController.refreshNow());
+                }
+                _loadStops(incrementSeed: true);
+              },
+              onClose: () => setState(() => _selectedStop = null),
+              onOpenBusDetails: _openBusDetails,
+              onOpenLineArrivals: (stop, route) =>
+                  _openLineArrivals(route, stopName: stop.name),
+            );
+          },
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
   }
 
   List<BusStop> get _visibleStops {
@@ -541,18 +876,33 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                 minZoom: 11,
                 maxZoom: 19,
                 backgroundColor: const Color(0xfff1f3f5),
-                onTap: (_, _) {
+                onTap: (_, latLng) {
                   _dismissSearch();
-                  if (_selectedStop != null) {
-                    setState(() => _selectedStop = null);
+                  if (_isPickingRoadAlertLocation) {
+                    setState(() => _isPickingRoadAlertLocation = false);
+                    _openRoadAlertComposer(location: latLng);
+                    return;
                   }
+                  if (_selectedStop != null ||
+                      _selectedBusId != null ||
+                      _selectedRoadAlertId != null) {
+                    setState(_clearMapSelection);
+                  }
+                },
+                onLongPress: (_, latLng) {
+                  _dismissSearch();
+                  setState(() {
+                    _isPickingRoadAlertLocation = false;
+                    _clearMapSelection();
+                  });
+                  _openRoadAlertComposer(location: latLng);
                 },
                 onPositionChanged: _onMapPositionChanged,
               ),
               children: [
                 if (widget.enableNetworkTiles) const OpenFreeMapLayer(),
                 GestureDetector(
-                  onTap: _onPolylineTapped,
+                  onTap: _isPickingRoadAlertLocation ? null : _onPolylineTapped,
                   child: PolylineLayer<String>(
                     hitNotifier: _polylineHitNotifier,
                     minimumHitbox: 14,
@@ -590,17 +940,34 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                       ),
                   ],
                 ),
+                ListenableBuilder(
+                  listenable: _alertsController,
+                  builder: (_, _) => MarkerLayer(
+                    markers: _buildRoadAlertMarkers(
+                      _alertsController.roadAlertsForCity(_activeCity),
+                    ),
+                  ),
+                ),
                 RepaintBoundary(
                   child: ListenableBuilder(
                     listenable: _fleetController,
-                    builder: (_, _) => MarkerLayer(
-                      markers: _buildBusMarkers(_fleetController.buses),
+                    builder: (_, _) => ListenableBuilder(
+                      listenable: _alertsController,
+                      builder: (_, _) => MarkerLayer(
+                        markers: _buildBusMarkers(_fleetController.buses),
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
           ),
+          if (_isPickingRoadAlertLocation)
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: Center(child: _MapCrosshairTarget()),
+              ),
+            ),
           Positioned(
             top: 0,
             left: 14,
@@ -666,7 +1033,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               children: [
                 SafeArea(
                   top: false,
-                  bottom: _selectedStop == null,
+                  bottom: !_hasBottomSheetOpen,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 14, 12),
                     child: Row(
@@ -691,6 +1058,13 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                           ),
                         ),
                         const Spacer(),
+                        if (!_isPickingRoadAlertLocation) ...[
+                          _WazeReportButton(
+                            key: const Key('open_road_report_button'),
+                            onPressed: () => _openRoadAlertComposer(),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
                         _MapControlButton(
                           key: const Key('recenter_location_button'),
                           icon: Icons.my_location_rounded,
@@ -705,40 +1079,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                   duration: const Duration(milliseconds: 220),
                   switchInCurve: Curves.easeOutCubic,
                   switchOutCurve: Curves.easeInCubic,
-                  child: _selectedStop == null
-                      ? const SizedBox.shrink()
-                      : ListenableBuilder(
-                          key: ValueKey('stop_sheet_${_selectedStop!.id}'),
-                          listenable: _fleetController,
-                          builder: (_, _) {
-                            final calculated = _etaCalculator.calculateForStop(
-                              stop: _selectedStop!,
-                              buses: _fleetController.buses,
-                            );
-                            return StopDetailsSheet(
-                              stop: _selectedStop!,
-                              calculatedArrivals: calculated,
-                              isLiveGps: _fleetController.isLiveGps,
-                              activeRouteFilter: _activeRouteFilter,
-                              updatedAt:
-                                  _fleetController.lastSyncAt ?? DateTime.now(),
-                              distanceLabel: _distanceLabelForStop(
-                                _selectedStop!,
-                              ),
-                              onRefresh: () {
-                                if (_fleetController.isLiveGps) {
-                                  unawaited(_fleetController.refreshNow());
-                                }
-                                _loadStops(incrementSeed: true);
-                              },
-                              onClose: () =>
-                                  setState(() => _selectedStop = null),
-                              onOpenBusDetails: _openBusDetails,
-                              onOpenLineArrivals: (stop, route) =>
-                                  _openLineArrivals(route, stopName: stop.name),
-                            );
-                          },
-                        ),
+                  child: _buildActiveBottomSheet(),
                 ),
               ],
             ),
@@ -902,5 +1243,90 @@ class _MapControlButton extends StatelessWidget {
       icon: Icon(icon, color: const Color(0xff162f52), size: 22),
       tooltip: tooltip,
     ),
+  );
+}
+
+class _WazeReportButton extends StatelessWidget {
+  const _WazeReportButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: const Color(0xfff58a1f),
+    elevation: 5,
+    shadowColor: const Color(0x450f2948),
+    borderRadius: BorderRadius.circular(99),
+    child: InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(99),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.campaign_rounded, color: Colors.white, size: 20),
+            SizedBox(width: 6),
+            Text(
+              'Alertar',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.2,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _MapCrosshairTarget extends StatelessWidget {
+  const _MapCrosshairTarget();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: const Color(0xfff58a1f),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 3),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x450f2948),
+              blurRadius: 8,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: const Icon(
+          Icons.add_location_alt_rounded,
+          color: Colors.white,
+          size: 22,
+        ),
+      ),
+      Container(
+        width: 3,
+        height: 10,
+        decoration: BoxDecoration(
+          color: const Color(0xff162f52),
+          borderRadius: BorderRadius.circular(99),
+        ),
+      ),
+      Container(
+        width: 8,
+        height: 4,
+        decoration: BoxDecoration(
+          color: const Color(0x550f2948),
+          borderRadius: BorderRadius.circular(99),
+        ),
+      ),
+    ],
   );
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/bus_route.dart';
 import '../models/bus_stop.dart';
+import '../models/community_alert.dart';
 
 class StopDetailsSheet extends StatelessWidget {
   const StopDetailsSheet({
@@ -16,6 +17,7 @@ class StopDetailsSheet extends StatelessWidget {
     required this.onOpenLineArrivals,
     this.calculatedArrivals,
     this.isLiveGps = false,
+    this.busAlertsForNumber,
   });
 
   final BusStop stop;
@@ -28,6 +30,7 @@ class StopDetailsSheet extends StatelessWidget {
   final void Function(BusStop stop, BusRoute route) onOpenLineArrivals;
   final List<StopBusArrival>? calculatedArrivals;
   final bool isLiveGps;
+  final List<BusAlert> Function(String busNumber)? busAlertsForNumber;
 
   @override
   Widget build(BuildContext context) {
@@ -174,8 +177,12 @@ class StopDetailsSheet extends StatelessWidget {
                           activeRouteFilter != null &&
                           bus.route.name == activeRouteFilter!.name &&
                           bus.route.origin == activeRouteFilter!.origin;
+                      final busAlerts =
+                          busAlertsForNumber?.call(bus.arrival.busNumber) ??
+                          const <BusAlert>[];
                       return _StopBusCard(
                         bus: bus,
+                        alerts: busAlerts,
                         updatedAt: updatedAt,
                         isHighlighted: isHighlighted,
                         onTapBus: () => onOpenBusDetails(stop, bus),
@@ -196,6 +203,7 @@ class StopDetailsSheet extends StatelessWidget {
 class _StopBusCard extends StatelessWidget {
   const _StopBusCard({
     required this.bus,
+    required this.alerts,
     required this.updatedAt,
     required this.isHighlighted,
     required this.onTapBus,
@@ -203,6 +211,7 @@ class _StopBusCard extends StatelessWidget {
   });
 
   final StopBusArrival bus;
+  final List<BusAlert> alerts;
   final DateTime updatedAt;
   final bool isHighlighted;
   final VoidCallback onTapBus;
@@ -351,6 +360,50 @@ class _StopBusCard extends StatelessWidget {
                 color: occupancy.color,
               ),
             ),
+            if (alerts.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final alert in alerts)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: alert.type.color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(
+                          color: alert.type.color.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            alert.type.icon,
+                            size: 12.5,
+                            color: alert.type.color,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            alert.confirmations > 1
+                                ? '${alert.type.shortLabel} (${alert.confirmations})'
+                                : alert.type.shortLabel,
+                            style: TextStyle(
+                              color: alert.type.color,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 8),
             Row(
               children: [
