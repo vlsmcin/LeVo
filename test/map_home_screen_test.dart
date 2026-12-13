@@ -145,7 +145,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ver linha').first);
     await tester.pumpAndSettle();
-    expect(find.text('Qual ônibus pegar?'), findsOneWidget);
+    expect(find.text('Na sua parada'), findsOneWidget);
+    expect(find.text('Trajeto e paradas'), findsOneWidget);
+    expect(find.text('Parada NERD / Porto Digital'), findsWidgets);
+
+    // Focusing a bus from the Line Hub returns to the map and opens its BusPreviewSheet.
+    final viewBusOnMap = find.text('Ver no mapa').first;
+    await tester.ensureVisible(viewBusOnMap);
+    await tester.pumpAndSettle();
+    await tester.tap(viewBusOnMap);
+    await tester.pumpAndSettle();
+    expect(find.text('Reportar aviso neste ônibus'), findsOneWidget);
   });
 
   testWidgets('search bar filters routes and stops', (tester) async {
