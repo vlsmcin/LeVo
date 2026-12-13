@@ -7,6 +7,20 @@ import '../models/bus_stop.dart';
 import '../models/simulated_bus.dart';
 import 'route_polyline_index.dart';
 
+/// Upcoming live vehicle arrival for a specific line and boarding stop,
+/// retaining the live [SimulatedBus] reference alongside the computed [BusArrival].
+class UpcomingLineBus {
+  const UpcomingLineBus({
+    required this.bus,
+    required this.arrival,
+    required this.etaSeconds,
+  });
+
+  final SimulatedBus bus;
+  final BusArrival arrival;
+  final double etaSeconds;
+}
+
 /// Deterministic ETA calculator for bus stops in both Recife (bi-directional
 /// simulated routes) and Rio de Janeiro / Copacabana (one-way loop live GPS).
 ///
@@ -113,12 +127,88 @@ class ArrivalEtaCalculator {
     return result;
   }
 
+  /// Calculates upcoming live vehicles of [route] approaching [stop],
+  /// optionally constrained to arrive heading in [targetDirection] (`+1` for
+  /// `origin → destination`, `-1` for `destination → origin`) on bi-directional
+  /// lines.
+  List<UpcomingLineBus> calculateUpcomingForRouteStop({
+    required BusRoute route,
+    required BusStop stop,
+    required List<SimulatedBus> buses,
+    int? targetDirection,
+    int maxResults = 4,
+  }) {
+    if (buses.isEmpty || maxResults <= 0) return const [];
+
+    final routeBuses = buses
+        .where((bus) => bus.route.code == route.code)
+        .toList();
+    if (routeBuses.isEmpty) return const [];
+
+    final movingSpeeds = <double>[
+      for (final bus in routeBuses)
+        if (bus.speedMetersPerSecond >= 1.5) bus.speedMetersPerSecond,
+    ];
+    final routeMediumSpeed = movingSpeeds.isEmpty
+        ? defaultMediumSpeedMps
+        : ((movingSpeeds.reduce((a, b) => a + b) / movingSpeeds.length) *
+                      0.65 +
+                  defaultMediumSpeedMps * 0.35)
+              .clamp(4.5, 9.5);
+
+    final estimated = <UpcomingLineBus>[];
+    for (final bus in routeBuses) {
+      final etaSeconds = estimateEtaSeconds(
+        bus: bus,
+        stopLocation: stop.location,
+        mediumSpeedMps: routeMediumSpeed,
+        targetDirection: targetDirection,
+      );
+      final minutes = etaSeconds < 45
+          ? 0
+          : math.max(1, (etaSeconds / 60).round());
+
+      estimated.add(
+        UpcomingLineBus(
+          bus: bus,
+          etaSeconds: etaSeconds,
+          arrival: BusArrival(
+            minutesFromNow: minutes,
+            occupancy: bus.occupancy,
+            updated: bus.updated,
+            busName: bus.busName,
+            busNumber: bus.busNumber,
+            passengers: bus.passengers,
+            capacity: bus.capacity,
+          ),
+        ),
+      );
+    }
+
+    estimated.sort((a, b) {
+      final etaCmp = a.etaSeconds.compareTo(b.etaSeconds);
+      if (etaCmp != 0) return etaCmp;
+      return a.bus.id.compareTo(b.bus.id);
+    });
+
+    if (estimated.length <= maxResults) return estimated;
+    return estimated.sublist(0, maxResults);
+  }
+
+  /// Exposes the cached [RoutePolylineIndex] for [route].
+  RoutePolylineIndex polylineIndexFor(BusRoute route) => _indexFor(route);
+
   /// Calculates the deterministic ETA in seconds for [bus] to reach
   /// [stopLocation] along its route polyline using [mediumSpeedMps].
+  ///
+  /// When [targetDirection] (`+1` or `-1`) is provided on a bi-directional
+  /// line, accounts for terminal turnarounds so the returned ETA reflects when
+  /// [bus] next arrives at [stopLocation] travelling in [targetDirection].
   double estimateEtaSeconds({
     required SimulatedBus bus,
     required LatLng stopLocation,
     double? mediumSpeedMps,
+    int? targetDirection,
   }) {
     final speedMps = (mediumSpeedMps ?? defaultMediumSpeedMps).clamp(4.0, 12.0);
     final route = bus.route;
@@ -154,6 +244,48 @@ class ArrivalEtaCalculator {
             index.countStopsBetween(busMeters, index.totalMeters) +
             index.countStopsBetween(0.0, stopMeters);
       }
+    } else if (targetDirection != null) {
+      if (targetDirection >= 0) {
+        if (bus.direction >= 0 && busMeters <= stopMeters + 25.0) {
+          remainingMeters = math.max(0.0, stopMeters - busMeters);
+          intermediateStops = index.countStopsBetween(busMeters, stopMeters);
+        } else if (bus.direction < 0) {
+          remainingMeters = busMeters + stopMeters;
+          intermediateStops =
+              index.countStopsBetween(0.0, busMeters) +
+              index.countStopsBetween(0.0, stopMeters);
+          turnaroundPenalty = terminalTurnaroundSeconds;
+        } else {
+          remainingMeters =
+              (index.totalMeters - busMeters) + index.totalMeters + stopMeters;
+          intermediateStops =
+              index.countStopsBetween(busMeters, index.totalMeters) +
+              index.countStopsBetween(0.0, index.totalMeters) +
+              index.countStopsBetween(0.0, stopMeters);
+          turnaroundPenalty = terminalTurnaroundSeconds * 2;
+        }
+      } else {
+        if (bus.direction < 0 && busMeters >= stopMeters - 25.0) {
+          remainingMeters = math.max(0.0, busMeters - stopMeters);
+          intermediateStops = index.countStopsBetween(stopMeters, busMeters);
+        } else if (bus.direction >= 0) {
+          remainingMeters =
+              (index.totalMeters - busMeters) +
+              (index.totalMeters - stopMeters);
+          intermediateStops =
+              index.countStopsBetween(busMeters, index.totalMeters) +
+              index.countStopsBetween(stopMeters, index.totalMeters);
+          turnaroundPenalty = terminalTurnaroundSeconds;
+        } else {
+          remainingMeters =
+              busMeters + index.totalMeters + (index.totalMeters - stopMeters);
+          intermediateStops =
+              index.countStopsBetween(0.0, busMeters) +
+              index.countStopsBetween(0.0, index.totalMeters) +
+              index.countStopsBetween(stopMeters, index.totalMeters);
+          turnaroundPenalty = terminalTurnaroundSeconds * 2;
+        }
+      }
     } else if (bus.direction >= 0) {
       if (busMeters <= stopMeters + 25.0) {
         remainingMeters = math.max(0.0, stopMeters - busMeters);
@@ -180,7 +312,7 @@ class ArrivalEtaCalculator {
       }
     }
 
-    if (remainingMeters <= 35.0) {
+    if (remainingMeters <= 35.0 && turnaroundPenalty == 0.0) {
       return 0.0;
     }
 
