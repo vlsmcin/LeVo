@@ -20,6 +20,23 @@ extension OccupancyDetails on Occupancy {
     Occupancy.intense => 'Intenso',
   };
 
+  String get quickReportLabel => switch (this) {
+    Occupancy.light => 'Leve',
+    Occupancy.moderate => 'Moderado',
+    Occupancy.full => 'Cheio',
+    Occupancy.intense => 'Superlotado',
+  };
+
+  int representativeCount(int capacity) {
+    final safeCapacity = capacity > 0 ? capacity : 72;
+    return switch (this) {
+      Occupancy.light => (safeCapacity * 0.30).round(),
+      Occupancy.moderate => (safeCapacity * 0.62).round(),
+      Occupancy.full => (safeCapacity * 0.88).round(),
+      Occupancy.intense => safeCapacity + 6,
+    };
+  }
+
   String get description => switch (this) {
     Occupancy.light => 'Há assentos livres',
     Occupancy.moderate => 'Em pé, com folga',
