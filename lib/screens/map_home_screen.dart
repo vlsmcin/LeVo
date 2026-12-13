@@ -477,17 +477,57 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     }
   }
 
-  void _openLineArrivals(BusRoute route, {String? stopName}) {
+  Future<void> _openLineArrivals(
+    BusRoute route, {
+    BusStop? initialStop,
+    SimulatedBus? initialBus,
+  }) async {
     _dismissSearch();
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    final resolvedInitialStop =
+        initialStop ??
+        (_selectedStop != null && _selectedStop!.servesRoute(route)
+            ? _selectedStop
+            : null);
+
+    final focusRequest = await Navigator.of(context).push<LineMapFocusRequest>(
+      MaterialPageRoute<LineMapFocusRequest>(
         builder: (_) => LineArrivalsScreen(
-          initialRoute: route,
-          stopName: stopName,
-          availableRoutes: _repository.routes,
+          route: route,
+          city: _activeCity,
+          stops: _stops,
+          initialStop: resolvedInitialStop,
+          initialBus: initialBus,
+          referenceLocation: _userLocation ?? _mapCenter,
+          fleetController: _fleetController,
+          alertsController: _alertsController,
+          etaCalculator: _etaCalculator,
         ),
       ),
     );
+
+    if (!mounted || focusRequest == null) return;
+    switch (focusRequest) {
+      case FocusRouteOnMap(:final route):
+        setState(() {
+          _clearMapSelection();
+          _activeRouteFilter = route;
+        });
+        if (route.hasPath) {
+          _moveCamera(
+            route.path[route.path.length ~/ 2],
+            zoom: _activeCity.defaultZoom,
+          );
+        }
+      case FocusStopOnMap(:final route, :final stop):
+        setState(() => _activeRouteFilter = route);
+        _selectStop(stop);
+      case FocusBusOnMap(:final bus):
+        final liveBus = _resolveSelectedBus(bus.id) ?? bus;
+        _onBusTapped(liveBus);
+      case FocusRoadAlertOnMap(:final route, :final alert):
+        setState(() => _activeRouteFilter = route);
+        _selectRoadAlert(alert);
+    }
   }
 
   void _openBusDetails(BusStop stop, StopBusArrival busArrival) {
@@ -805,7 +845,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                 _showMapNotice('Alerta marcado como resolvido. Obrigado!');
               },
               onOpenDetails: () => _openBusDetailsForSimulatedBus(bus),
-              onOpenLine: () => _openLineArrivals(bus.route),
+              onOpenLine: () => _openLineArrivals(bus.route, initialBus: bus),
               onClose: () => setState(() {
                 _selectedBusId = null;
                 _selectedBusSnapshot = null;
@@ -846,7 +886,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               onClose: () => setState(() => _selectedStop = null),
               onOpenBusDetails: _openBusDetails,
               onOpenLineArrivals: (stop, route) =>
-                  _openLineArrivals(route, stopName: stop.name),
+                  _openLineArrivals(route, initialStop: stop),
             );
           },
         ),

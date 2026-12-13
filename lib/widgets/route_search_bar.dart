@@ -350,7 +350,7 @@ class _RouteSuggestionTile extends StatelessWidget {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             child: const Text(
-              'Horários',
+              'Ver linha',
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
             ),
           ),

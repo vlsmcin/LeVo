@@ -408,7 +408,8 @@ class _BusDetailsScreenState extends State<BusDetailsScreen> {
           ),
           const SizedBox(height: 14),
           Text(
-            'Lotação atualizada ${arrival.updated}. Dados ilustrativos.',
+            'Lotação atualizada ${arrival.updated}. '
+            '${widget.city?.isLiveGps == true ? 'GPS em tempo real (SMTR) e relatos da comunidade.' : 'Simulação em tempo real e relatos da comunidade.'}',
             style: const TextStyle(color: Color(0xff49627e), fontSize: 12),
           ),
         ],
