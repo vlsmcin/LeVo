@@ -507,4 +507,115 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('reports Superlotado and exact count directly on BusPreviewSheet occupancy bar', (
+    tester,
+  ) async {
+    final centralRoute = BusRoute(
+      name: 'Linha 107',
+      origin: 'TI Recife',
+      destination: 'Cruz Cabugá (Porto Digital)',
+      durationMinutes: 26,
+      color: const Color(0xff2563eb),
+      path: const [
+        LatLng(-8.0632, -34.8780),
+        LatLng(-8.0632, -34.8732),
+      ],
+      arrivals: const [
+        BusArrival(
+          minutesFromNow: 4,
+          occupancy: Occupancy.light,
+          updated: 'há 1 min',
+          busName: 'Marcopolo Torino',
+          busNumber: '107-014',
+          passengers: 24,
+          capacity: 72,
+        ),
+      ],
+    );
+
+    final simulationController = BusSimulationController(
+      routes: [centralRoute],
+    );
+    final alertsController = CommunityAlertsController(
+      seedInitialAlerts: false,
+    );
+    addTearDown(simulationController.dispose);
+    addTearDown(alertsController.dispose);
+
+    await tester.pumpWidget(
+      buildTestApp(
+        simulationController: simulationController,
+        alertsController: alertsController,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final busMarkerFinder = find.byKey(const ValueKey('bus_marker_107_107-014'));
+    await tester.tap(busMarkerFinder);
+    await tester.pumpAndSettle();
+
+    // Superlotado lives on the occupancy bar, not as a separate conflicting alert chip.
+    expect(find.byKey(const ValueKey('bus_alert_chip_crowded')), findsNothing);
+    final superlotadoButton = find.byKey(
+      const ValueKey('quick_occupancy_intense'),
+    );
+    expect(superlotadoButton, findsOneWidget);
+
+    // 1-tap Superlotado updates passenger count to 78/72 and turns bus red without adding a separate alert badge.
+    await tester.tap(superlotadoButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('78/72 pessoas'), findsOneWidget);
+    expect(
+      find.descendant(of: busMarkerFinder, matching: find.text('78')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('bus_alert_badge_107_107-014')),
+      findsNothing,
+    );
+    final redBusPaint = tester.widget<CustomPaint>(
+      find.descendant(
+        of: busMarkerFinder,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint && widget.painter is BusDrawingPainter,
+        ),
+      ),
+    );
+    expect(
+      (redBusPaint.painter! as BusDrawingPainter).bodyColor,
+      equals(Occupancy.intense.color),
+    );
+
+    // Inline exact headcount ("Nº exato") updates count and turns bus green right from the map.
+    await tester.tap(find.byKey(const Key('toggle_exact_passengers_button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('preview_exact_passengers_field')),
+      '18',
+    );
+    await tester.tap(find.byKey(const Key('preview_save_passengers_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('18/72 pessoas'), findsOneWidget);
+    expect(
+      find.descendant(of: busMarkerFinder, matching: find.text('18')),
+      findsOneWidget,
+    );
+    final greenBusPaint = tester.widget<CustomPaint>(
+      find.descendant(
+        of: busMarkerFinder,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint && widget.painter is BusDrawingPainter,
+        ),
+      ),
+    );
+    expect(
+      (greenBusPaint.painter! as BusDrawingPainter).bodyColor,
+      equals(Occupancy.light.color),
+    );
+  });
 }

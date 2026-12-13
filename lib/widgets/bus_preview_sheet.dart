@@ -13,6 +13,7 @@ class BusPreviewSheet extends StatefulWidget {
     required this.bus,
     required this.alerts,
     required this.now,
+    required this.onReportPassengers,
     required this.onReportAlert,
     required this.onConfirmAlert,
     required this.onResolveAlert,
@@ -24,6 +25,7 @@ class BusPreviewSheet extends StatefulWidget {
   final SimulatedBus bus;
   final List<BusAlert> alerts;
   final DateTime now;
+  final ValueChanged<int> onReportPassengers;
   final void Function(BusAlertType type, String? note) onReportAlert;
   final ValueChanged<String> onConfirmAlert;
   final ValueChanged<String> onResolveAlert;
@@ -37,13 +39,49 @@ class BusPreviewSheet extends StatefulWidget {
 
 class _BusPreviewSheetState extends State<BusPreviewSheet> {
   BusAlertType? _selectedType;
+  bool _showExactCountInput = false;
   final TextEditingController _noteController = TextEditingController();
+  late final TextEditingController _exactCountController;
   final GlobalKey _composerKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _exactCountController = TextEditingController(
+      text: '${widget.bus.passengers}',
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant BusPreviewSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.bus.id != widget.bus.id) {
+      _exactCountController.text = '${widget.bus.passengers}';
+      _showExactCountInput = false;
+      _selectedType = null;
+      _noteController.clear();
+    }
+  }
 
   @override
   void dispose() {
     _noteController.dispose();
+    _exactCountController.dispose();
     super.dispose();
+  }
+
+  void _reportQuickOccupancy(Occupancy level) {
+    final passengers = level.representativeCount(widget.bus.capacity);
+    _exactCountController.text = '$passengers';
+    widget.onReportPassengers(passengers);
+  }
+
+  void _submitExactPassengers() {
+    final parsed = int.tryParse(_exactCountController.text.trim());
+    if (parsed == null || parsed < 0) return;
+    widget.onReportPassengers(parsed);
+    FocusScope.of(context).unfocus();
+    setState(() => _showExactCountInput = false);
   }
 
   void _toggleType(BusAlertType type) {
@@ -317,6 +355,111 @@ class _BusPreviewSheetState extends State<BusPreviewSheet> {
                                     color: occupancy.color,
                                   ),
                                 ),
+                                const SizedBox(height: 9),
+                                Row(
+                                  children: [
+                                    const Text(
+                                      'Informar lotação agora:',
+                                      style: TextStyle(
+                                        color: Color(0xff49627e),
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    InkWell(
+                                      key: const Key(
+                                        'toggle_exact_passengers_button',
+                                      ),
+                                      onTap: () => setState(() {
+                                        _showExactCountInput =
+                                            !_showExactCountInput;
+                                        if (_showExactCountInput) {
+                                          _exactCountController.text =
+                                              '${bus.passengers}';
+                                        }
+                                      }),
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        child: Text(
+                                          _showExactCountInput
+                                              ? 'Ocultar nº'
+                                              : 'Nº exato',
+                                          style: const TextStyle(
+                                            color: Color(0xfff58a1f),
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                QuickOccupancyBar(
+                                  activeOccupancy: occupancy,
+                                  keyPrefix: 'quick_occupancy',
+                                  onSelected: _reportQuickOccupancy,
+                                ),
+                                if (_showExactCountInput) ...[
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: TextField(
+                                          key: const Key(
+                                            'preview_exact_passengers_field',
+                                          ),
+                                          controller: _exactCountController,
+                                          keyboardType: TextInputType.number,
+                                          textInputAction: TextInputAction.done,
+                                          onSubmitted: (_) =>
+                                              _submitExactPassengers(),
+                                          style: const TextStyle(fontSize: 13),
+                                          decoration: const InputDecoration(
+                                            hintText: 'Quantas pessoas?',
+                                            suffixText: 'pessoas',
+                                            isDense: true,
+                                            fillColor: Colors.white,
+                                            contentPadding:
+                                                EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      FilledButton(
+                                        key: const Key(
+                                          'preview_save_passengers_button',
+                                        ),
+                                        onPressed: _submitExactPassengers,
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: const Color(
+                                            0xfff58a1f,
+                                          ),
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Salvar',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -725,6 +868,84 @@ class BusAlertCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// 1-tap occupancy bar (`Leve`, `Moderado`, `Cheio`, `Superlotado`) that feeds
+/// directly into the bus passenger counter as a single source of truth.
+class QuickOccupancyBar extends StatelessWidget {
+  const QuickOccupancyBar({
+    super.key,
+    required this.activeOccupancy,
+    required this.onSelected,
+    this.keyPrefix = 'quick_occupancy',
+  });
+
+  final Occupancy activeOccupancy;
+  final ValueChanged<Occupancy> onSelected;
+  final String keyPrefix;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      for (var i = 0; i < Occupancy.values.length; i++) ...[
+        if (i > 0) const SizedBox(width: 6),
+        Expanded(
+          child: _QuickOccupancyPill(
+            key: ValueKey('${keyPrefix}_${Occupancy.values[i].name}'),
+            level: Occupancy.values[i],
+            isActive: Occupancy.values[i] == activeOccupancy,
+            onTap: () => onSelected(Occupancy.values[i]),
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
+class _QuickOccupancyPill extends StatelessWidget {
+  const _QuickOccupancyPill({
+    super.key,
+    required this.level,
+    required this.isActive,
+    required this.onTap,
+  });
+
+  final Occupancy level;
+  final bool isActive;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = level.color;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+        decoration: BoxDecoration(
+          color: isActive ? color : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isActive ? color : color.withValues(alpha: 0.40),
+            width: isActive ? 1.6 : 1.1,
+          ),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            level.quickReportLabel,
+            maxLines: 1,
+            style: TextStyle(
+              color: isActive ? Colors.white : color,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
       ),
     );
   }
