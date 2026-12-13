@@ -63,7 +63,6 @@ enum BusAlertType {
   broken,
   dirty,
   noAc,
-  crowded,
   delayed,
   other,
 }
@@ -73,7 +72,6 @@ extension BusAlertTypeDetails on BusAlertType {
     BusAlertType.broken => 'Ônibus quebrado',
     BusAlertType.dirty => 'Ônibus sujo',
     BusAlertType.noAc => 'Sem ar-condicionado',
-    BusAlertType.crowded => 'Superlotado',
     BusAlertType.delayed => 'Muito lento / Atrasado',
     BusAlertType.other => 'Outro aviso',
   };
@@ -82,7 +80,6 @@ extension BusAlertTypeDetails on BusAlertType {
     BusAlertType.broken => 'Quebrado',
     BusAlertType.dirty => 'Sujo',
     BusAlertType.noAc => 'Sem ar',
-    BusAlertType.crowded => 'Superlotado',
     BusAlertType.delayed => 'Atrasado',
     BusAlertType.other => 'Aviso',
   };
@@ -91,7 +88,6 @@ extension BusAlertTypeDetails on BusAlertType {
     BusAlertType.broken => 'Pane mecânica, pneu furado ou veículo parado',
     BusAlertType.dirty => 'Lixo, bancos sujos, piso molhado ou mau cheiro',
     BusAlertType.noAc => 'Ar quebrado, desligado ou muito quente',
-    BusAlertType.crowded => 'Portas cheias e difícil embarcar',
     BusAlertType.delayed => 'Veículo retido ou demorando muito',
     BusAlertType.other => 'Informação útil para os próximos passageiros',
   };
@@ -100,7 +96,6 @@ extension BusAlertTypeDetails on BusAlertType {
     BusAlertType.broken => Icons.handyman_rounded,
     BusAlertType.dirty => Icons.cleaning_services_rounded,
     BusAlertType.noAc => Icons.thermostat_rounded,
-    BusAlertType.crowded => Icons.groups_rounded,
     BusAlertType.delayed => Icons.schedule_rounded,
     BusAlertType.other => Icons.campaign_rounded,
   };
@@ -109,14 +104,12 @@ extension BusAlertTypeDetails on BusAlertType {
     BusAlertType.broken => const Color(0xffdc2626),
     BusAlertType.dirty => const Color(0xffb45309),
     BusAlertType.noAc => const Color(0xffea580c),
-    BusAlertType.crowded => const Color(0xffbe123c),
     BusAlertType.delayed => const Color(0xff7c3aed),
     BusAlertType.other => const Color(0xff0284c7),
   };
 
   int get severity => switch (this) {
     BusAlertType.broken => 4,
-    BusAlertType.crowded => 3,
     BusAlertType.noAc => 2,
     BusAlertType.dirty => 2,
     BusAlertType.delayed => 1,

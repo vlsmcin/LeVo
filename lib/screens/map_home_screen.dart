@@ -780,6 +780,13 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               bus: bus,
               alerts: busAlerts,
               now: _alertsController.now,
+              onReportPassengers: (passengers) {
+                _fleetController.reportPassengers(bus.id, passengers);
+                final level = occupancyFromCount(passengers, bus.capacity);
+                _showMapNotice(
+                  'Lotação atualizada: ${level.quickReportLabel} ($passengers pessoas)',
+                );
+              },
               onReportAlert: (type, note) {
                 _alertsController.addBusAlert(
                   city: _activeCity,

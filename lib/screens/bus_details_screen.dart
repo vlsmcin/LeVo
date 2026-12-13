@@ -228,8 +228,31 @@ class _BusDetailsScreenState extends State<BusDetailsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Conte quantas pessoas estão no ônibus e ajude outros passageiros.',
+                  'Escolha a lotação em 1 toque ou informe o número exato de pessoas.',
                   style: TextStyle(color: Color(0xff49627e), fontSize: 13),
+                ),
+                const SizedBox(height: 10),
+                QuickOccupancyBar(
+                  activeOccupancy: occupancyStatus,
+                  keyPrefix: 'details_occupancy',
+                  onSelected: (level) {
+                    final count = level.representativeCount(arrival.capacity);
+                    setState(() {
+                      _passengers = count;
+                      _passengersController.text = '$count';
+                    });
+                    widget.onPassengersReported?.call(count);
+                    FocusScope.of(context).unfocus();
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Lotação atualizada: ${level.quickReportLabel} ($count pessoas)',
+                          ),
+                        ),
+                      );
+                  },
                 ),
                 const SizedBox(height: 12),
                 Row(
