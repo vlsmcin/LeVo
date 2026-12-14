@@ -1,39 +1,71 @@
 # LeVo
 
-Aplicativo Flutter para ajudar a escolher qual ônibus pegar considerando a
-lotação simulada e o horário de chegada ao destino. A tela atual é a adaptação
-funcional do protótipo [`Protótipo_ qual ônibus pegar_.html`](Protótipo_%20qual%20ônibus%20pegar_.html).
+**LeVo** é um aplicativo mobile em Flutter para ajudar passageiros de transporte público a decidir **qual ônibus pegar**, combinando mapa interativo, previsão dinâmica de chegada (ETA), **nível de lotação colaborativo** e **alertas comunitários** sobre as condições da via e de cada veículo.
 
-## Funcionalidades
+---
 
-- Seleção entre seis linhas e seus trajetos.
-- Definição de horário limite ou uso do modo “sem horário limite”.
-- Recomendação baseada na lotação e na possibilidade de chegar antes do limite.
-- Linha do tempo com a chegada de cada ônibus e do horário limite.
-- Indicadores de lotação, horário de passagem e previsão de chegada.
-- Envio de relato da quantidade de pessoas diretamente na página do ônibus,
-  com confirmação visual.
-- Atualização manual dos horários simulados.
-- Abertura de uma página de detalhes ao tocar em um ônibus.
-- Exibição de nome, número, passageiros e capacidade do ônibus selecionado.
+## Principais Funcionalidades
 
-## Dados mockados
+- **Mapa Interativo de Transporte (`OpenFreeMap`)**
+  - Mapa vetorial limpo (sem necessidade de chave de API, com fallback automático) exibindo o traçado completo das linhas, paradas e posição da frota.
+  - Ícones dinâmicos de ônibus que mudam de cor em tempo real conforme a lotação (**Leve**, **Moderado**, **Cheio** e **Intenso/Superlotado**).
+  - Busca rápida por linhas e paradas, filtro de rota ativa e centralização por GPS do dispositivo com guardrails para a área atendida.
 
-Os dados ficam em [`lib/data/mock_bus_repository.dart`](lib/data/mock_bus_repository.dart).
-O repositório expõe seis linhas, quatro próximas chegadas por linha, duração do
-trajeto, lotação, nome e número do veículo, passageiros, capacidade, horário do último relato e quantidade de relatos. Os minutos
-de chegada são relativos ao momento em que a tela foi atualizada; portanto, eles
-não representam dados de transporte em tempo real.
+- **Dois Modos de Operação (Ao Vivo e Simulado)**
+  - **Rio · Copacabana (`Ao vivo`)**: integração em tempo real com a API pública oficial de GPS da **SMTR Rio** (`its.mobilidade.rio`), monitorando as linhas **483** (*Penha ↔ General Osório*) e **456** (*Norte Shopping ↔ General Osório*) no corredor Botafogo / Copacabana / Ipanema.
+  - **Recife · Porto Digital (`Simulado`)**: simulação contínua de frota em corredores viários reais próximos ao **Prédio NERD / Porto Digital**, cobrindo as linhas **107** (*TI Recife ↔ Cruz Cabugá*) e **032** (*Setúbal ↔ Derby*).
 
-Para conectar uma API, substitua `MockBusRepository` por uma implementação com
-a mesma responsabilidade e mantenha os modelos em [`lib/models/bus_route.dart`](lib/models/bus_route.dart).
-Os relatos atualmente apenas exibem um `SnackBar` e não são persistidos.
+- **Hub da Linha e Recomendação Inteligente**
+  - Recomendação automática de **qual próximo ônibus vale mais a pena embarcar** na parada selecionada (ou na parada mais próxima), equilibrando tempo de espera, lotação e alertas de problemas no veículo.
+  - **Termômetro da Linha** com alternância de sentido (*Ida* / *Volta*), progresso dos veículos parada a parada, indicação de conexões com outras linhas e avisos ativos no trecho.
 
-## Executar
+- **Lotação e Alertas Comunitários**
+  - **Relato de Lotação por Veículo**: atualização rápida por faixa de ocupação ou número estimado de passageiros diretamente na prévia ou na tela de detalhes do ônibus.
+  - **Alertas de Condição do Ônibus** (vinculados individualmente a cada veículo): *Ônibus quebrado*, *Ônibus sujo*, *Sem ar-condicionado*, *Muito lento / Atrasado* e *Outro aviso*.
+  - **Alertas de Via no Mapa** (georreferenciados e com confirmação de outros passageiros): *Trânsito intenso*, *Acidente na via*, *Obra / Interdição*, *Buraco / Alagamento*, *Ônibus parado na via* e *Ponto sem luz / Risco*.
 
-```bash
-flutter pub get
-flutter run
+---
+
+## Tecnologias e Pacotes
+
+- **Flutter** (Material 3 · Dart SDK `^3.13.7`)
+- [`flutter_map`](https://pub.dev/packages/flutter_map) & [`flutter_map_vector_tiles`](https://pub.dev/packages/flutter_map_vector_tiles) — renderização do mapa e tiles vetoriais do OpenFreeMap
+- [`latlong2`](https://pub.dev/packages/latlong2) — cálculos geodésicos, indexação de polilinhas e projeção de paradas/rotas
+- [`geolocator`](https://pub.dev/packages/geolocator) — localização atual do usuário
+- [`http`](https://pub.dev/packages/http) — consumo da API de GPS da SMTR Rio e da Overpass API (OpenStreetMap)
+
+---
+
+## Estrutura do Projeto
+
+```text
+lib/
+├── data/        # Repositórios de linhas/paradas e traçados viários (Recife e Rio/Copacabana)
+├── models/      # Modelos de domínio (rotas, paradas, ocupação, ônibus e alertas comunitários)
+├── screens/     # Mapa principal (MapHomeScreen), Hub da Linha e Detalhes do Ônibus
+├── services/    # GPS ao vivo SMTR Rio, simulação, cálculo de ETA, recomendação e alertas
+└── widgets/     # Termômetro da linha, marcadores dinâmicos, bottom sheets e barra de busca
+test/            # Testes unitários e de widgets para serviços, cálculos e telas
 ```
 
-O projeto usa Material 3 e não depende de pacotes externos.
+> **Nota sobre dados na versão atual (`v0.1.0`)**: No modo **Rio · Copacabana**, as posições e velocidades dos veículos vêm ao vivo da API pública da SMTR Rio. Os relatos colaborativos de lotação e os alertas comunitários são mantidos em memória durante a sessão local do aplicativo.
+
+---
+
+## Como Executar
+
+Pré-requisito: ter o [Flutter SDK](https://docs.flutter.dev/get-started/install) instalado e configurado.
+
+```bash
+# Instalar dependências
+flutter pub get
+
+# Executar o aplicativo em modo desenvolvimento
+flutter run
+
+# Executar a suíte de testes automatizados
+flutter test
+
+# Gerar o APK de release (Android)
+flutter build apk --release
+```
